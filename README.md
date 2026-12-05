@@ -188,7 +188,7 @@ Chromium 系能力。Windows 端由 Electron 内置的 Chromium 渲染，因此�
 
 ```bash
 npm install
-npm run electron:dev         # 开发（管理员启动，自动拉起 vite）
+npm run electron:dev         # 开发（标准用户启动，自动拉起 vite）
 npm run build                # 前端构建，产出 dist/
 npm run electron:build       # Windows 发布构建，产出 dist-electron/ 下的 NSIS 安装包
 npm run release              # 一键出安装包：driver + cli 重编 → 拷入 resources → 打包
@@ -445,7 +445,7 @@ Two more structural facts:
 
 ```bash
 npm install
-npm run electron:dev         # develop (elevated launch, starts vite)
+npm run electron:dev         # develop (standard user, starts vite)
 npm run build                # frontend build, output dist/
 npm run electron:build       # Windows release build, NSIS installer under dist-electron/
 npm run release              # one-shot installer: rebuild driver + cli, copy to resources, package

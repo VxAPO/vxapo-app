@@ -22,8 +22,7 @@ export default defineConfig(async () => ({
   server: {
     port: 1420,
     strictPort: true,
-    // vapo-bench-profile = perf bench 的隔离 Electron profile（内含锁文件，
-    // 会崩 vite 的 watch 目标），必须排除
-    watch: { ignored: ["**/vapo-bench-profile/**"] },
+    // 两个目录都是 Electron profile：锁文件与缓存被占用，watch 命中会 EBUSY 退出
+    watch: { ignored: ["**/vapo-bench-profile/**", "**/.dev-user-data/**"] },
   },
 }));

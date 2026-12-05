@@ -92,7 +92,7 @@ function configRevision(buf) {
 // 链路：Node 写 ps1 → 写 vbs 用 runas 拉起 powershell 跑 ps1 → CLI，
 // 退出码经 .done/.err 文件回传。VBS 是因为 Node 没有 ShellExecute 接口；
 // powershell 只是被提权的载体；文件回传是因为 ShellExecute 不返回退出码。
-// 与 App 启动提权无关：那由 exe manifest 的 requireAdministrator 完成。
+// 应用本体以 asInvoker 启动，这条链只在单条 CLI 子命令需要写 HKLM 时生效。
 //
 // 控制文件带唯一后缀：固定名曾与残留的提权 pwsh 抢同一个 ps1
 // （reset 删不掉被锁的旧文件 → 下次写入 EPERM）。progress 保留固定名。
