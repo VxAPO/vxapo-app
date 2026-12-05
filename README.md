@@ -4,8 +4,8 @@
 
 [中文](#vxapo-app) · [English](#vxapo-app-english)
 
-VxAPO App 是 VxAPO 的桌面调音端，技术栈为 Electron 44 与 React 19。它把 driver 的能力
-实现为一套图形交互界面：多设备并行调音、两种调音视图、卡片级开关与预设卡组，改动即时生效。
+VxAPO App 是 VxAPO 的桌面调音端，技术栈为 Electron 44 与 React 19。它把 driver
+的能力实现为一套图形交互界面：多设备并行调音、两种调音视图、卡片级开关与预设卡组，改动即时生效。
 
 阅读顺序：定位与边界 → 两种调音视图 → 调音交互 → 预设卡组 → 界面、主题与视觉语言 →
 前端架构 → 与 Driver 的边界 → 上手与开发 → 实现约定 → 参考。
@@ -25,8 +25,8 @@ VxAPO App 是 VxAPO 的桌面调音端，技术栈为 Electron 44 与 React 19�
 
 ## 2 · 两种调音视图
 
-同一份配置有两个调音视图。两者不是简化版与完整版的关系。切换不受限制，因为两条路径写入的是
-同一批 driver 参数。
+同一份配置有两个调音视图。两者不是简化版与完整版的关系。切换不受限制，
+因为两条路径写入的是同一批 driver 参数。
 
 | 视图 | 面向 | 你看到的 |
 |---|---|---|
@@ -47,16 +47,16 @@ VxAPO App 是 VxAPO 的桌面调音端，技术栈为 Electron 44 与 React 19�
 
 ### 3.1 PEQ 段数：无级段数，两种上限口径
 
-**段数无级**：1–31 之间任意数量都可用，界面不设固定档位（不是「10 段 / 15 段 / 31 段」这种
-预置档）。上限的口径由通道选择器决定。
+**段数无级**：1–31 之间任意数量都可用，界面不设固定档位（不是「10 段 / 15 段 / 31 段」
+这种预置档）。上限的口径由通道选择器决定。
 
 | 通道选择器 | 生效的块 | 上限 | 界面反馈 |
 |---|---|---|---|
 | 关闭 | 整台设备一个块（声道未声明） | **整设备 31 段** | 超限提示「最多 31 段，当前 N 段，添加 M 段将超限」 |
 | 开启 | 每个声道各一个块 | **每个声道 31 段** | 超限提示「该声道最多 31 段，已达到上限」；设备属性卡按声道分别列出段数 |
 
-因此开启通道选择器后，**设备总段数可以超过 31**：例如 L 20 段 + R 20 段。把卡片复制到某个声道
-时，按**目标声道**判断是否超限。
+因此开启通道选择器后，**设备总段数可以超过 31**：例如 L 20 段 + R 20 段。
+把卡片复制到某个声道时，按**目标声道**判断是否超限。
 
 ## 4 · 预设卡组
 
@@ -77,8 +77,8 @@ VxAPO App 是 VxAPO 的桌面调音端，技术栈为 Electron 44 与 React 19�
 
 - **可交互控件用胶囊形**：半径取高度的二分之一（写作 `9999px`），两端为半圆。
 - **容器用圆角矩形**：四角为等半径圆弧，弧心到相邻两条边等距。半径按容器层级取固定档位，
-  同一层级共用一档，因此界面各处的弧边在视觉上一致。半径不随容器尺寸按比例缩放。按比例缩放
-  会使大容器的四角显得更软，一致性随之消失。
+  同一层级共用一档，因此界面各处的弧边在视觉上一致。半径不随容器尺寸按比例缩放。
+  按比例缩放会使大容器的四角显得更软，一致性随之消失。
 
 | 适用对象（由外到内） | 半径 | 定义位置 |
 |---|---|---|
@@ -91,8 +91,8 @@ VxAPO App 是 VxAPO 的桌面调音端，技术栈为 Electron 44 与 React 19�
 
 ### 5.2 背景模糊
 
-统一形式为 `backdrop-filter: blur() saturate() [contrast() brightness()]`。参数按背景内容分
-别设定，不使用统一值。
+统一形式为 `backdrop-filter: blur() saturate() [contrast() brightness()]`。
+参数按背景内容分别设定，不使用统一值。
 
 | 适用位置 | 参数 | 设定依据 |
 |---|---|---|
@@ -109,12 +109,12 @@ VxAPO App 是 VxAPO 的桌面调音端，技术栈为 Electron 44 与 React 19�
 - **边缘 token**：`--ring-g1/g2/s1/s2/l/r/t/m/b/base` 与 `--edge-shade`，浅色与深色各一组
   （浅色 `--ring-g1: 0.42`、`--ring-base: rgba(217,222,231,.25)`，深色 `--ring-g1: 0.16`、
   `--ring-base: rgba(255,255,255,.035)`）。全部随主题做 0.35 s 插值。
-- **面板底色**：使用 `color-mix(in srgb, var(--card) 78%, transparent)` 一类合成，不使用固定
-  灰值。
-- **描边来源**：卡片声明 `border: 1px solid transparent`，描边由外侧边缘层提供，因此颜色随
-  背景内容变化。
-- **层序约束**：外层 `.fx` 不声明 `backdrop-filter`。边缘层挂在该外层上，采样对象是面板背后
-  的内容，不是卡片内部（`curve.css` 对此有注释）。
+- **面板底色**：使用 `color-mix(in srgb, var(--card) 78%, transparent)` 一类合成，
+  不使用固定灰值。
+- **描边来源**：卡片声明 `border: 1px solid transparent`，描边由外侧边缘层提供，
+  因此颜色随背景内容变化。
+- **层序约束**：外层 `.fx` 不声明 `backdrop-filter`。边缘层挂在该外层上，
+  采样对象是面板背后的内容，不是卡片内部（`curve.css` 对此有注释）。
 - **代码位置**：`lib/edgetint/geometry.ts` 提供颜色、亮度、环形描边等纯函数。
   `hooks/useEdgeTintLayer.ts` 负责挂载 `startAuto`、卸载 `stopAuto`，多挂载点用引用计数。
 
@@ -129,20 +129,20 @@ VxAPO App 是 VxAPO 的桌面调音端，技术栈为 Electron 44 与 React 19�
 
 - **设备标签页**：`tabs.css` 为每页提供标题、关闭按钮、状态圆点与选中底色。
 - **分段控件与胶囊**：`topbar.css` 的 `.seg`（`inline-flex` 轨道 + 胶囊滑块）与 `.pill`。
-- **滚动条**：`overlay-scroll.css` 使用独立浮层绘制 5 px 胶囊。它不占布局宽度，仅在滚动期间
-  显示，停止后淡出。
+- **滚动条**：`overlay-scroll.css` 使用独立浮层绘制 5 px 胶囊。它不占布局宽度，
+  仅在滚动期间显示，停止后淡出。
 - **浮层**：下拉、右键菜单与对话框统一经 `AppOverlays`，共用同一套模糊与半径。
 
 ### 5.6 WebView2 依赖
 
-`@property`、`color-mix()`、`mask-composite`、`backdrop-filter`、`-webkit-scrollbar` 均为
-Chromium 系能力。Windows 端由 Electron 内置的 Chromium 渲染，因此可直接使用上述特性，无需为其它
-渲染器提供降级路径。
+`@property`、`color-mix()`、`mask-composite`、`backdrop-filter`、`-webkit-scrollbar`
+均为Chromium 系能力。Windows 端由 Electron 内置的 Chromium 渲染，因此可直接使用上述特性，
+无需为其它渲染器提供降级路径。
 
 ### 5.7 其余界面细节
 
-- **实时频响曲线**：拖动时按 42 ms 节流重算（`THROTTLED_COMPUTE_MS`，约 24 fps），停止后补算
-  一次。悬停显示频率与增益。
+- **实时频响曲线**：拖动时按 42 ms 节流重算（`THROTTLED_COMPUTE_MS`，约 24 fps），
+  停止后补算一次。悬停显示频率与增益。
 - **可访问性**：卡片开关键带 `aria-pressed` 与中英标签，图标按钮都带 `title`。
 
 ## 6 · 前端架构
@@ -167,9 +167,9 @@ Chromium 系能力。Windows 端由 Electron 内置的 Chromium 渲染，因此�
 
 另外两条结构性事实：
 
-- **参数单一来源**：`lib/effects.generated.ts` 由 driver 参数表生成（见 §8）。界面只维护参数
-  文案与「新增效果器的起点」，范围、步进与默认值一律取自生成表。唯一例外
-  `compressor.ratio`：App 内部（滑杆、显示、语义强度、内存）统一用 0..1 增益削减斜率，
+- **参数单一来源**：`lib/effects.generated.ts` 由 driver 参数表生成（见 §8）。
+  界面只维护参数文案与「新增效果器的起点」，范围、步进与默认值一律取自生成表。
+  唯一例外`compressor.ratio`：App 内部（滑杆、显示、语义强度、内存）统一用 0..1 增益削减斜率，
   只在读/写 TOML 时各换算一次（`UI_PARAM_RANGES` / `fromDriverParam` / `toDriverParam`）。
 - **边缘染色**：`lib/edgetint/geometry.ts` 提供颜色、亮度、环形描边等纯函数。
   `hooks/useEdgeTintLayer.ts` 在挂载时 `startAuto`、卸载时 `stopAuto`，多挂载点用引用计数。
@@ -217,9 +217,9 @@ App 同目录 → `resources\vxapo-cli.exe`」是主进程的运行期定位顺�
 
 ## 10 · 设计参考与致谢
 
-本项目参考了 [Equalizer APO](https://sourceforge.net/projects/equalizerapo/) 的以下做法：
-逐设备 APO 槽位安装、以配置文件驱动 DSP、31 段 GraphicEQ 上限、事件驱动热重载。本应用是
-独立实现，不含 Equalizer APO 代码。Equalizer APO © Jonas Thedering，GPL-2.0。
+本项目参考了 [Equalizer APO](https://sourceforge.net/projects/equalizerapo/) 的以下做法：逐设备
+APO 槽位安装、以配置文件驱动 DSP、31 段 GraphicEQ 上限、事件驱动热重载。本应用是独立实现，不含
+Equalizer APO 代码。Equalizer APO © Jonas Thedering，GPL-2.0。
 
 ## 文档与许可
 
