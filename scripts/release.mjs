@@ -1,13 +1,13 @@
 /**
- * 一键 release：driver DLL + cli EXE 重编 → 拷入 app resources → tauri 打安装包。
+ * 一键 release：driver DLL + cli EXE 重编 → 拷入 app resources → electron-builder 打安装包。
  *
  * 用法（vxapo-app 下）：`npm run release`
  *
  * 分步等价物：
  *   1. cd ../vxapo-driver && cargo build --release
  *   2. cd ../vxapo-cli    && cargo build --release
- *   3. 拷 target/<triple>/release/{vxapo_driver.dll, vxapo-cli.exe} → src-tauri/resources/
- *   4. npx tauri build（beforeBuildCommand 的 npm run build 自带 TEMP 重定向）
+ *   3. 拷 target/<triple>/release/{vxapo_driver.dll, vxapo-cli.exe} → resources/
+ *   4. npm run electron:build（其 npm run build 自带 TEMP 重定向）
  *
  * 产物查找按「三重 target 目录优先、退回 target/release」的顺序，
  * 兼容两个仓的 .cargo/config.toml 指定默认 target 与未指定的情况。
@@ -51,7 +51,7 @@ function findArtifact(repo, name) {
 run("cargo build --release", join(ROOT, "vxapo-driver"));
 run("cargo build --release", join(ROOT, "vxapo-cli"));
 
-// 3) 拷贝进 app resources（tauri.conf.json bundle.resources 引用这两个路径）。
+// 3) 拷贝进 app resources（package.json 的 build.extraResources 引用这两个路径）。
 //
 // 占用语义：本机 APO 注册（CLSID→DLL）指向的就是这个 resources
 // 下的 vxapo_driver.dll（register.rs 分支 A：exe 同级存在 DLL 即优先注册它），
@@ -94,7 +94,7 @@ function copyWithRetry(src, dest) {
     }
   }
 }
-const resDir = join(APP_DIR, "src-tauri", "resources");
+const resDir = join(APP_DIR, "resources");
 mkdirSync(resDir, { recursive: true });
 for (const [repo, file] of [
   ["vxapo-driver", "vxapo_driver.dll"],
@@ -118,7 +118,7 @@ for (const [repo, file] of [
 }
 
 // 4) 打包（vite 阶段的 TEMP 重定向已在 package.json build 里内置）。
-run("npx tauri build", APP_DIR);
+run("npm run electron:build", APP_DIR);
 
 // 前端重建守卫：cmd 的 `if` 会吞掉整行 && 链，条件为假时 tsc/vite 被静默跳过、
 // 会把旧 dist 打进包。dist 必须是本次生成的。
@@ -136,12 +136,8 @@ const version = JSON.parse(
 ).version;
 const installer = join(
   APP_DIR,
-  "src-tauri",
-  "target",
-  "release",
-  "bundle",
-  "nsis",
-  `VxAPO_${version}_x64-setup.exe`,
+  "dist-electron",
+  `VxAPO Setup ${version}.exe`,
 );
 if (!existsSync(installer)) {
   console.error(`\n✗ 打包完成但找不到安装包：${installer}`);
