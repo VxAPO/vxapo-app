@@ -2,7 +2,7 @@
 //
 // configStore 动作测试。
 //
-// 覆盖范围：不依赖 Tauri 后端的本地动作 + 经 mock 后端驱动的 load/poll/scheduleSave。
+// 覆盖范围：不依赖后端的本地动作 + 经 mock 后端驱动的 load/poll/scheduleSave。
 // store 是模块单例，每个用例前用 resetStore() 复位（含四个"ref"对象的引用）。
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { Block, Band, EffectItem, PresetLibraryEntry } from "../lib/model";
@@ -10,7 +10,7 @@ import { defaultEffectParams } from "../lib/effects";
 import { semanticName } from "../lib/blocks";
 import { displayBandName, setLang } from "../lib/i18n/core";
 
-// 后端 IO 全部经 ../lib/api，mock 掉以免碰 Tauri invoke。
+// 后端 IO 全部经 ../lib/api，mock 掉以免碰主机 IPC。
 vi.mock("../lib/api", () => ({
   readConfig: vi.fn(),
   readConfigChecked: vi.fn(),
