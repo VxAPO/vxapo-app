@@ -5,7 +5,7 @@ $ErrorActionPreference = "Stop"
 $root = Split-Path $PSScriptRoot -Parent
 $exe = Join-Path $root "node_modules\electron\dist\electron.exe"
 $tmp = Join-Path $root "node_modules\electron\dist\electron_icon.tmp.exe"
-$icon = Join-Path $root "src-tauri\icons\icon.ico"
+$icon = Join-Path $root "icons\icon.ico"
 $rcedit = Join-Path $root "node_modules\rcedit\bin\rcedit-x64.exe"
 
 Copy-Item $exe $tmp -Force

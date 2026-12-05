@@ -56,14 +56,8 @@ function cliPath() {
   ]) {
     if (fs.existsSync(p)) return (cliPathMemo = p);
   }
-  // dev：仓库内 src-tauri/resources 副本
-  const devCli = path.join(
-    __dirname,
-    "..",
-    "src-tauri",
-    "resources",
-    "vxapo-cli.exe",
-  );
+  // dev：仓库内 resources 副本
+  const devCli = path.join(__dirname, "..", "resources", "vxapo-cli.exe");
   if (fs.existsSync(devCli)) return (cliPathMemo = devCli);
   return (cliPathMemo = path.join(exeDir, "vxapo-cli.exe"));
 }

@@ -5,7 +5,7 @@ import { Resvg } from "@resvg/resvg-js";
 import sharp from "sharp";
 
 const src = "D:/APO_Project/VxAPO/VxAPO_icon_v4.svg";
-const outDir = join(dirname(fileURLToPath(import.meta.url)), "..", "src-tauri", "icons");
+const outDir = join(dirname(fileURLToPath(import.meta.url)), "..", "icons");
 const svg = readFileSync(src, "utf8");
 // 图标用途去掉投影滤镜：小尺寸下高斯模糊会糊成一团
 const cleanSvg = svg.replace(/ filter="url\(#filter0_d_72_34\)"/g, "");
@@ -62,9 +62,8 @@ for (const [name, size] of pngSizes) {
   console.log("wrote", name);
 }
 
-// ICO：≤64 用 DIB，128/256 用 PNG；256 放最前（tauri-codegen 的 new_ico 只取
-// 第一张做运行时窗口图标，首图越大，任务栏/角标/Alt+Tab 全是“大图缩小”最清晰；
-// 构建后再用 rcedit 全量替换 exe 资源）
+// ICO：≤64 用 DIB，128/256 用 PNG；256 放最前（取首图的消费者按最大尺寸缩放，
+// 任务栏/角标/Alt+Tab 因此最清晰；构建后再用 rcedit 全量替换 exe 资源）
 const icoSizes = [256, 64, 32, 16, 24, 48, 128];
 const blobs = [];
 for (const s of icoSizes) {

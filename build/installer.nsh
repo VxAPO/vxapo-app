@@ -59,7 +59,7 @@ FunctionEnd
 !macro customInstall
   SetOutPath "$INSTDIR\resources"
   SetOverwrite on
-  File "/oname=vxapo_driver.dll" "${PROJECT_DIR}\src-tauri\resources\vxapo_driver.dll"
+  File "/oname=vxapo_driver.dll" "${PROJECT_DIR}\resources\vxapo_driver.dll"
   SetOutPath "$INSTDIR"
 
   !insertmacro VXAPO_RESTART_AUDIO
