@@ -26,6 +26,8 @@ const FOLLOW_SNAP_PX = 0.5;
 const FOLLOW_SNAP_V = 40; // px/s
 /** 安全区半径：以曲线落点为圆心的圆，光标在圆内不切换基准侧 */
 const SAFE_RADIUS = 10;
+/** 悬浮卡退场时长，与 curve.css 的 curve-tip-out 保持一致 */
+const TIP_EXIT_MS = 150;
 
 interface TipGeom {
   wrap: DOMRect;
@@ -69,6 +71,11 @@ export function useCurveHover({
   preampGainDb,
 }: UseCurveHoverOptions) {
   const [hoverPt, setHoverPt] = useState<HoverPt | null>(null);
+  /** 退场期间为 true：卡片保留最后一次落点并播放淡出 */
+  const [tipLeaving, setTipLeaving] = useState(false);
+  /** 最后一次完整渲染过的落点与位置，退场期间据此继续绘制 */
+  const lastShownRef = useRef<{ hoverPt: HoverPt; tipPos: TipPos } | null>(null);
+  const exitTimerRef = useRef<number | undefined>(undefined);
   const svgRef = useRef<SVGSVGElement | null>(null);
   const tipRef = useRef<HTMLDivElement | null>(null);
   const tipTargetRef = useRef<{ x: number; y: number } | null>(null);
@@ -105,6 +112,9 @@ export function useCurveHover({
       pendingPtRef.current = null;
       const svg = svgRef.current;
       if (!pt || !svg) return;
+      // 重新进入：退场动画立即结束，卡片从新落点开始跟随
+      window.clearTimeout(exitTimerRef.current);
+      setTipLeaving(false);
       const svgRect = svg.getBoundingClientRect();
       const px = pt.x - svgRect.left;
       const py = pt.y - svgRect.top;
@@ -220,6 +230,9 @@ export function useCurveHover({
     if (!hoverPt || !tipPos) {
       geomRef.current = null;
       tipTargetRef.current = null;
+      // 位置与速度一起清掉：重新进入时从落点直接贴上，不从上次的位置滑过来
+      tipPosRef.current = null;
+      tipVelRef.current = { x: 0, y: 0 };
       tipLastTsRef.current = 0;
       if (tipRafRef.current != null) {
         cancelAnimationFrame(tipRafRef.current);
@@ -294,6 +307,7 @@ export function useCurveHover({
     () => () => {
       if (tipRafRef.current != null) cancelAnimationFrame(tipRafRef.current);
       if (moveRafRef.current) cancelAnimationFrame(moveRafRef.current);
+      window.clearTimeout(exitTimerRef.current);
     },
     [],
   );
@@ -305,7 +319,17 @@ export function useCurveHover({
       moveRafRef.current = 0;
     }
     pendingPtRef.current = null;
-    setHoverPt(null);
+    // 有可复用的落点就播退场，没有（从未悬停）直接清空
+    if (lastShownRef.current === null) {
+      setHoverPt(null);
+      return;
+    }
+    setTipLeaving(true);
+    window.clearTimeout(exitTimerRef.current);
+    exitTimerRef.current = window.setTimeout(() => {
+      setTipLeaving(false);
+      setHoverPt(null);
+    }, TIP_EXIT_MS);
   }, []);
 
   useEffect(() => {
@@ -313,9 +337,19 @@ export function useCurveHover({
     geomRef.current = null;
   }, [curveW]);
 
+  // 退场期间沿用最后一帧的落点与位置，避免卡片在淡出途中跳动或消失
+  const shown = tipLeaving ? lastShownRef.current : null;
+  const shownHoverPt = hoverPt ?? shown?.hoverPt ?? null;
+  const shownTipPos = tipPos ?? shown?.tipPos ?? null;
+
+  useEffect(() => {
+    if (hoverPt !== null && tipPos !== null) lastShownRef.current = { hoverPt, tipPos };
+  }, [hoverPt, tipPos]);
+
   return {
-    hoverPt,
-    tipPos,
+    hoverPt: shownHoverPt,
+    tipPos: shownTipPos,
+    tipLeaving,
     svgRef,
     tipRef,
     onSvgMove,

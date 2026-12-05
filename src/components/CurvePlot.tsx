@@ -130,7 +130,7 @@ function CurvePlot({
 
   const plotTop = dbY(yTop, yTop, yBottom);
   const plotBottom = dbY(yBottom, yTop, yBottom);
-  const { hoverPt, tipPos, svgRef, tipRef, onSvgMove, onMouseLeave } = useCurveHover({
+  const { hoverPt, tipPos, tipLeaving, svgRef, tipRef, onSvgMove, onMouseLeave } = useCurveHover({
     blocks,
     fs,
     curveW,
@@ -181,7 +181,10 @@ function CurvePlot({
         )}
       </svg>
       {hoverPt && tipPos && (
-        <div className="curve-tip" ref={tipRef}>
+        <div
+          className={tipLeaving ? "curve-tip curve-tip-leaving" : "curve-tip"}
+          ref={tipRef}
+        >
           <div className="curve-tip-body">
             <div className="curve-tip-text">
               <span>{fmtFreq(hoverPt.f)}</span>
