@@ -134,6 +134,7 @@ function ImportDialog({
                   data-drop-target=""
                   className={`import-drop${dragOver ? " drag-over" : ""}`}
                   onDragOver={(e) => {
+                    if (e.dataTransfer) e.dataTransfer.dropEffect = "copy";
                     e.preventDefault();
                     setDragOver(true);
                   }}
