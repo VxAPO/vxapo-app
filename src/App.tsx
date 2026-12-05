@@ -437,8 +437,10 @@ export default function App() {
   );
   const handleExport = useCallback(() => {
     if (!selectedGuid) return;
-    exportConfig(selectedGuid).catch((e: unknown) => notify(`${t("export.fail")}：${friendlyError(e)}`));
-  }, [selectedGuid, notify]);
+    exportConfig(selectedGuid, selected?.name ?? "").catch((e: unknown) =>
+      notify(`${t("export.fail")}：${friendlyError(e)}`),
+    );
+  }, [selectedGuid, selected?.name, notify]);
 
   const normalizeGain = useCallback(() => {
     normalizeChainGain(fs, channelNames, channelOn);

@@ -2,6 +2,7 @@
 
 import type { Device, MigrationReport, StaleInstall } from "./model";
 import { t } from "./i18n/core";
+import { exportFileName } from "./exportName";
 
 /**
  * 主进程 preload 暴露 window.vxapo（invoke/listen）。沙箱化 preload 只在
@@ -172,10 +173,10 @@ export async function readImportFile(path: string): Promise<string> {
 }
 
 /** 导出当前设备 config.toml 到用户选择的路径，并在资源管理器中选中。 */
-export async function exportConfig(guid: string): Promise<void> {
+export async function exportConfig(guid: string, deviceName = ""): Promise<void> {
   const opts = {
     title: t("export.title"),
-    defaultPath: `config-${guid}.toml`,
+    defaultPath: exportFileName(deviceName, guid),
     filters: [{ name: "TOML", extensions: ["toml"] }],
   };
   if (!isElectron) return;
