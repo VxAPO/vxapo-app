@@ -4,15 +4,15 @@
 
 [中文](#vxapo-app) · [English](#vxapo-app-english)
 
-VxAPO App 是 VxAPO 的桌面调音端，技术栈为 Rust（Tauri 2）与 React 19。它把 driver 的能力
+VxAPO App 是 VxAPO 的桌面调音端，技术栈为 Electron 44 与 React 19。它把 driver 的能力
 实现为一套图形交互界面：多设备并行调音、两种调音视图、卡片级开关与预设卡组，改动即时生效。
 
 阅读顺序：定位与边界 → 两种调音视图 → 调音交互 → 预设卡组 → 界面、主题与视觉语言 →
 前端架构 → 与 Driver 的边界 → 上手与开发 → 实现约定 → 参考。
 
-> **在本仓工作前先读 [`AGENTS.md`](AGENTS.md)**（面向人与 AI）：Rust 侧在 `src-tauri/`
-> （cargo 命令须带 `--manifest-path`）、格式由 `cargo fmt` 单一权威决定、提交前须
-> `git config core.hooksPath .githooks`、以及本仓 `.gitignore` 是 GBK 编码这一注意点。
+> **在本仓工作前先读 [`AGENTS.md`](AGENTS.md)**（面向人与 AI）：主进程在 `electron/`、
+> 随包二进制在 `resources/`、提交前须 `git config core.hooksPath .githooks`、
+> 以及本仓 `.gitignore` 是 GBK 编码这一注意点。
 
 ## 1 · 定位与边界
 
@@ -136,7 +136,7 @@ VxAPO App 是 VxAPO 的桌面调音端，技术栈为 Rust（Tauri 2）与 React
 ### 5.6 WebView2 依赖
 
 `@property`、`color-mix()`、`mask-composite`、`backdrop-filter`、`-webkit-scrollbar` 均为
-Chromium 系能力。Windows 端 Tauri 2 通过 WebView2 渲染，因此可直接使用上述特性，无需为其它
+Chromium 系能力。Windows 端由 Electron 内置的 Chromium 渲染，因此可直接使用上述特性，无需为其它
 渲染器提供降级路径。
 
 ### 5.7 其余界面细节
@@ -188,10 +188,10 @@ Chromium 系能力。Windows 端 Tauri 2 通过 WebView2 渲染，因此可直�
 
 ```bash
 npm install
-npm run tauri dev            # 开发
-npm run tauri build          # 构建
-npm run build:win            # Windows 发布构建（图标由 Tauri build 内置嵌入）
-npm run release              # 一键出安装包：driver + cli 重编 → 拷入 resources → tauri 打包
+npm run electron:dev         # 开发（管理员启动，自动拉起 vite）
+npm run build                # 前端构建，产出 dist/
+npm run electron:build       # Windows 发布构建，产出 dist-electron/ 下的 NSIS 安装包
+npm run release              # 一键出安装包：driver + cli 重编 → 拷入 resources → 打包
 ```
 
 ```bash
@@ -199,17 +199,17 @@ npm test                     # vitest：TOML 往返 / 参数表一致性 / 预�
 npm run sync:driver-schema   # 用 driver 参数表重新生成 src/lib/effects.generated.ts
 ```
 
-除 Tauri 外，`package.json` 还提供 Electron 双轨脚本（`electron:dev` / `electron:borderless` /
-`electron:build`，入口 `electron/main.mjs`），并非只有 Tauri 一条打包线。exe 图标由 Tauri
-build 内置嵌入；如需修正 debug exe 的图标，另有独立的 `icon:fix` 脚本。
+主进程入口是 `electron/main.mjs`，preload 为 `electron/preload.cjs`。窗口以不可见方式创建，
+加载完成后显示，避免白屏一闪。打包产物的 exe 图标由 electron-builder 从 `icons/icon.ico`
+嵌入；修正已解包产物的图标另有 `icon:fix` 脚本。
 
 `sync:driver-schema` 调用 CLI 的 `effects schema --json`。脚本先看 `VXAPO_CLI` 环境变量，
 未设置时用 `cargo run --manifest-path ../vxapo-cli/Cargo.toml` 现场编译运行。（「环境变量 →
-App 同目录 → `resources\vxapo-cli.exe`」是 src-tauri 的运行期定位顺序，不属于本脚本。）
+App 同目录 → `resources\vxapo-cli.exe`」是主进程的运行期定位顺序，不属于本脚本。）
 
 ## 9 · 两条实现约定
 
-- **错误码跨 IPC**：`src-tauri` 只传结构化错误码（`E_TIMEOUT` / `E_ELEVATION` /
+- **错误码跨 IPC**：主进程只传结构化错误码（`E_TIMEOUT` / `E_ELEVATION` /
   `E_CLI_SPAWN` / `E_INSTALL_*` 等）。带详情时写成 `E_Xxx: 详情`。前端按码走 i18n 取文案。
   CLI 自己输出的错误文本原样透传。
 - **配置解析**：使用 `smol-toml`。畸形 TOML 会放弃解析，并把原文放进 `tail`。保存时原样写回，
@@ -238,7 +238,7 @@ App 同目录 → `resources\vxapo-cli.exe`」是 src-tauri 的运行期定位�
 
 [中文](#vxapo-app) · [English](#vxapo-app-english)
 
-VxAPO App is the desktop tuning client for VxAPO, built with Rust (Tauri 2) and React 19. It
+VxAPO App is the desktop tuning client for VxAPO, built with Electron 44 and React 19. It
 presents the driver's capabilities as a graphical interface: tune several devices side by
 side, switch between two tuning views, toggle single cards, and reuse preset groups. Every
 change takes effect immediately.
@@ -248,9 +248,9 @@ interface, themes and visual language → frontend architecture → boundaries w
 getting started and development → implementation conventions → references.
 
 > **Read [`AGENTS.md`](AGENTS.md) before working in this repository** (for humans and AI):
-> the Rust side lives in `src-tauri/` (cargo commands need `--manifest-path`), formatting is
-> decided solely by `cargo fmt`, run `git config core.hooksPath .githooks` once per clone,
-> and note that this repo's `.gitignore` is GBK-encoded.
+> the main process lives in `electron/`, bundled binaries in `resources/`, run
+> `git config core.hooksPath .githooks` once per clone, and note that this repo's `.gitignore`
+> is GBK-encoded.
 
 ## 1 · Scope and boundaries
 
@@ -389,7 +389,7 @@ of interpolating. `hooks/useTheme.ts` owns the three modes (light, dark and foll
 ### 5.6 WebView2 dependency
 
 `@property`, `color-mix()`, `mask-composite`, `backdrop-filter` and `-webkit-scrollbar` are
-Chromium features. On Windows, Tauri 2 renders through WebView2, so the App uses these features
+Chromium features. On Windows, Electron renders through its bundled Chromium, so the App uses these features
 directly and ships no fallback path for a different renderer.
 
 ### 5.7 Further interface details
@@ -445,10 +445,10 @@ Two more structural facts:
 
 ```bash
 npm install
-npm run tauri dev            # develop
-npm run tauri build          # build
-npm run build:win            # Windows release build (icon embedded by the Tauri build)
-npm run release              # one-shot installer: rebuild driver + cli, copy to resources, tauri bundle
+npm run electron:dev         # develop (elevated launch, starts vite)
+npm run build                # frontend build, output dist/
+npm run electron:build       # Windows release build, NSIS installer under dist-electron/
+npm run release              # one-shot installer: rebuild driver + cli, copy to resources, package
 ```
 
 ```bash
@@ -457,19 +457,19 @@ npm test                     # vitest: TOML round trip, parameter-table consiste
 npm run sync:driver-schema   # regenerate src/lib/effects.generated.ts from the driver table
 ```
 
-Besides Tauri, `package.json` also ships Electron dual-track scripts (`electron:dev` /
-`electron:borderless` / `electron:build`, entry `electron/main.mjs`), so Tauri is not the only
-packaging line. The exe icon is embedded by the Tauri build; a separate `icon:fix` script
-repairs the debug exe's icon.
+The main process entry is `electron/main.mjs`, with `electron/preload.cjs` as the preload. The
+window is created hidden and shown after load, so there is no white flash. The packaged exe icon
+is embedded by electron-builder from `icons/icon.ico`; a separate `icon:fix` script repairs the
+icon of an already-unpacked build.
 
 `sync:driver-schema` calls the CLI's `effects schema --json`. The script uses the `VXAPO_CLI`
 environment variable when set, and otherwise builds and runs the CLI via
 `cargo run --manifest-path ../vxapo-cli/Cargo.toml`. (The "env var → App directory →
-`resources\vxapo-cli.exe`" order is the src-tauri runtime lookup, not this script's.)
+`resources\vxapo-cli.exe`" order is the main-process runtime lookup, not this script's.)
 
 ## 9 · Two implementation conventions
 
-- **Error codes over IPC**: `src-tauri` sends structured error codes only (`E_TIMEOUT`,
+- **Error codes over IPC**: the main process sends structured error codes only (`E_TIMEOUT`,
   `E_ELEVATION`, `E_CLI_SPAWN`, `E_INSTALL_*` and others). With details, it writes
   `E_Xxx: detail`. The frontend maps a code through i18n. Error text produced by the CLI
   itself passes through unchanged.
