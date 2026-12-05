@@ -3,6 +3,7 @@ import ReactDOM from "react-dom/client";
 import App from "./App";
 import { I18nProvider } from "./lib/i18n";
 import { readLang } from "./lib/api";
+import { installDragDropGuard } from "./lib/dragDropGuard";
 import { setLang } from "./lib/i18n/core";
 
 // 启动：从 lang.txt（安装器写入的默认语言）读取并应用。
@@ -28,3 +29,4 @@ async function bootstrap() {
 
 void bootstrap();
 
+installDragDropGuard();

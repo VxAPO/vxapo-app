@@ -131,6 +131,7 @@ function ImportDialog({
                 </div>
               ) : (
                 <div
+                  data-drop-target=""
                   className={`import-drop${dragOver ? " drag-over" : ""}`}
                   onDragOver={(e) => {
                     e.preventDefault();

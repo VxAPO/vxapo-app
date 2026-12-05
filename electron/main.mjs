@@ -644,6 +644,17 @@ function createWindow() {
   // 任务栏/窗口标题固定 VxAPO：网页 <title>（已改）与任何页面内的 title 更新都不得覆盖
   mainWindow.on("page-title-updated", (e) => e.preventDefault());
   mainWindow.setTitle("VxAPO");
+  // 拖入文件时 Chromium 的默认动作是导航到 file://，会把应用界面顶掉。
+  // 页面内已拦掉拖放默认行为，这里再兜一层，非应用自身地址一律拒绝导航。
+  const isAppUrl = (url) =>
+    url.startsWith("file://") || url.startsWith("http://localhost:1420");
+  mainWindow.webContents.on("will-navigate", (e) => {
+    if (!isAppUrl(e.url)) e.preventDefault();
+  });
+  mainWindow.webContents.on("will-frame-navigate", (e) => {
+    if (!isAppUrl(e.url)) e.preventDefault();
+  });
+  mainWindow.webContents.setWindowOpenHandler(() => ({ action: "deny" }));
   mainWindow.webContents.on("did-finish-load", () => {
     // 内容就绪后再显示，防白屏一闪
     if (!mainWindow.isVisible()) mainWindow.show();
