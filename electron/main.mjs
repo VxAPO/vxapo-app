@@ -27,11 +27,11 @@ app.setPath(
 // ── 错误码（与 Rust 侧一致，前端 friendlyError 按码查 i18n）──
 const E_TIMEOUT = "E_TIMEOUT";
 const E_ELEVATION = "E_ELEVATION";
+const E_SCRIPT = "E_SCRIPT";
 const E_OP_FAILED = "E_OP_FAILED";
 const E_INSTALL_FAILED = "E_INSTALL_FAILED";
 const E_CLI_SPAWN = "E_CLI_SPAWN";
 const E_CLI_PARSE = "E_CLI_PARSE";
-const E_CLI_WAIT = "E_CLI_WAIT";
 const E_INVALID_LANG = "E_INVALID_LANG";
 const E_INSTALL_NO_RESULT = "E_INSTALL_NO_RESULT";
 const coded = (code, detail) => `${code}: ${detail}`;
@@ -169,13 +169,21 @@ function buildElevationScripts(cli, args, f, stdoutTo) {
   const inner =
     `& ${q(cli)} ${args.map(q).join(" ")} 1> ${stdout} 2> ${q(f.err)}; ` +
     `$code = $LASTEXITCODE; [System.IO.File]::WriteAllText(${q(f.done)}, "$code"); exit $code`;
-  fs.writeFileSync(f.ps1, inner);
+  try {
+    fs.writeFileSync(f.ps1, inner);
+  } catch (e) {
+    throw coded(E_SCRIPT, e.message);
+  }
   const vbs =
     'On Error Resume Next\r\nSet s = CreateObject("Shell.Application")\r\n' +
     `r = s.ShellExecute("powershell.exe", "-NoProfile -ExecutionPolicy Bypass -File ${f.ps1}", "", "runas", 0)\r\n` +
     'If r <= 32 Then\r\n  Set fso = CreateObject("Scripting.FileSystemObject")\r\n' +
     `  fso.CreateTextFile("${f.outer}", True).Write CStr(r)\r\nEnd If`;
-  fs.writeFileSync(f.vbs, vbs);
+  try {
+    fs.writeFileSync(f.vbs, vbs);
+  } catch (e) {
+    throw coded(E_SCRIPT, e.message);
+  }
 }
 
 function spawnElevation(f) {
@@ -342,7 +350,7 @@ async function runCliElevatedStream(cli, args, tag, onEvent) {
 
 // 先直连，只有失败原因是权限时才降级提权。只读命令不提权；
 // 写 HKLM 的命令（install/uninstall/stale fix-acl）在非管理员上下文才降级。
-async function runCli(cli, args, tag) {
+async function runCli(cli, args, tag, opts = {}) {
   // 优先直连（无权限时不弹窗）；仅在「需要管理员权限」时降级隐藏提权
   const r = await new Promise((resolve) => {
     const ch = spawn(cli, args, {
@@ -362,8 +370,9 @@ async function runCli(cli, args, tag) {
   if (r.code === 0) return out;
   const msg = err === "" ? out : err;
   if (
-    msg.includes("需要管理员权限") ||
-    msg.toLowerCase().includes("administrator privileges")
+    opts.elevate !== false &&
+    (msg.includes("需要管理员权限") ||
+      msg.toLowerCase().includes("administrator privileges"))
   ) {
     return runCliElevated(cli, args, tag);
   }
@@ -378,6 +387,10 @@ async function runCliWithEvents(cli, args, tag, onEvent) {
   let out = "";
   let err = "";
   ch.stderr.on("data", (d) => (err += d));
+  // CLI 起不来时只发 error 不发 close，缺这条监听会让安装请求永久挂起
+  const spawnFailure = new Promise((_, reject) => {
+    ch.on("error", (e) => reject(coded(E_CLI_SPAWN, e.message)));
+  });
   const rl = readline.createInterface({ input: ch.stdout });
   for await (const line of rl) {
     out += line + "\n";
@@ -387,7 +400,10 @@ async function runCliWithEvents(cli, args, tag, onEvent) {
       /* ignore */
     }
   }
-  const code = await new Promise((resolve) => ch.on("close", resolve));
+  const code = await Promise.race([
+    new Promise((resolve) => ch.on("close", resolve)),
+    spawnFailure,
+  ]);
   const outTrim = out.trim();
   const errTrim = err.trim();
   if (code === 0) return outTrim;
@@ -478,12 +494,19 @@ function registerIpc(win) {
   });
   h("open_in_explorer", ({ path: p }) => shell.showItemInFolder(p));
   h("list_devices", async () => {
-    const out = await runCli(cliPath(), ["list", "--json"], "list");
+    // 只读命令不提权：list 的权限不足只会是环境异常，弹 runas 反而掩盖原因
+    const out = await runCli(cliPath(), ["list", "--json"], "list", {
+      elevate: false,
+    });
+    let parsed;
     try {
-      return JSON.parse(out);
+      parsed = JSON.parse(out);
     } catch {
       throw coded(E_CLI_PARSE, out.slice(0, 200));
     }
+    if (!Array.isArray(parsed)) throw coded(E_CLI_PARSE, out.slice(0, 200));
+    // 前端 isInstalled 直接读 slots，缺字段按空表补齐，避免整页崩在渲染里
+    return parsed.map((d) => ({ ...d, slots: d.slots ?? {} }));
   });
   h("list_stale_installs", async () => {
     const out = await runCli(
@@ -546,7 +569,7 @@ function registerIpc(win) {
     let lastComplete = null;
     const onEvent = (ev) => {
       if (ev.event === "complete") lastComplete = ev;
-      win.webContents.send("install-progress", ev);
+      if (!win.isDestroyed()) win.webContents.send("install-progress", ev);
     };
     let resultErr = null;
     try {

@@ -19,6 +19,15 @@ type VxapoBridge = {
 };
 const vxapo = (): VxapoBridge =>
   (window as unknown as { vxapo: VxapoBridge }).vxapo;
+/**
+ * ipcRenderer.invoke 的拒绝会被运行时包成
+ * `Error invoking remote method 'xxx': <原错误>`，friendlyError 的错误码正则锚定开头，
+ * 故先剥掉这层前缀，让 E_* 码与 OS 错误原文回到行首。
+ */
+const IPC_PREFIX = /^Error invoking remote method '[^']*':\s*/;
+function stripIpcPrefix(msg: string): string {
+  return msg.replace(IPC_PREFIX, "").trim();
+}
 
 /**
  * 浏览器直开与 vitest 下没有主进程，统一在此跳过 IPC 返回兜底值。
@@ -32,8 +41,8 @@ async function invokeOrDefault<T>(
   try {
     return await vxapo().invoke<T>(cmd, args ?? {});
   } catch (e) {
-    // 抛纯字符串，friendlyError 按 E_* 码解析
-    throw e instanceof Error ? e.message : String(e);
+    // 抛纯字符串，friendlyError 按 E_* 码解析，故先剥掉运行时包装前缀
+    throw stripIpcPrefix(e instanceof Error ? e.message : String(e));
   }
 }
 
@@ -179,7 +188,7 @@ export async function exportConfig(guid: string): Promise<void> {
 export function isInstalled(d: Device): boolean {
   return (
     !!d.installed_version ||
-    Object.values(d.slots).some(
+    Object.values(d.slots ?? {}).some(
       (v) => typeof v === "string" && v.toLowerCase().includes("vxapo"),
     )
   );
@@ -192,10 +201,8 @@ const ERROR_KEYS: Record<string, string> = {
   E_SCRIPT: "error.script",
   E_CLI_SPAWN: "error.cliSpawn",
   E_CLI_PARSE: "error.cliParse",
-  E_CLI_WAIT: "error.cliWait",
   E_OP_FAILED: "error.operation",
   E_INSTALL_FAILED: "error.install",
-  E_INSTALL_THREAD: "error.installThread",
   E_INSTALL_NO_RESULT: "error.installNoResult",
   E_INVALID_LANG: "error.lang",
 };
@@ -207,7 +214,7 @@ const ERROR_KEYS: Record<string, string> = {
  * 原样附在后面供排障。CLI 自己写出的错误文本不含码，按原文透传。
  */
 export function friendlyError(e: unknown): string {
-  const msg = String(e);
+  const msg = stripIpcPrefix(String(e));
   const m = /^(E_[A-Z_]+)(?::\s*([\s\S]+))?$/.exec(msg.trim());
   if (m) {
     const base = t(ERROR_KEYS[m[1]] ?? "error.operation");
