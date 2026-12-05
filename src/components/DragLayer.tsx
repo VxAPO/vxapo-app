@@ -13,7 +13,7 @@ interface DragLayerProps {
   flyElRef: RefObject<HTMLDivElement | null>;
   /** 飞行副本的挂载容器（滚动内容层 `.tuning-scroll`）：副本挂进去才能随内容滚 */
   flyHost: HTMLElement | null;
-  /** 抓取悬浮层的挂载容器（`.device-body`）：只吃它的 clip-path 裁剪与层级归属，须为非滚动容器 */
+  /** 抓取悬浮层的挂载容器（`.content`）：容器不建层叠上下文，卡片才能压过标签带；须为非滚动容器 */
   overlayHost: HTMLElement | null;
   activeContent: ReactNode;
   classForKey: (key: string) => string;
@@ -40,8 +40,9 @@ export default function DragLayer({
           // 跟手位移由 useDragSort 的 positionOverlay 写 transform（left/top 固定为 0）：
           // 逐帧写 left/top 会反复触发布局，是拖动掉帧的来源之一。
           //
-          // portal 进 `.device-body`（**不是**滚动容器 `.tuning-scroll`），只图两件事：
-          // ① 层级落进那个被标签栏压住的层叠上下文；② 吃 `.device-body` 的 clip-path 裁剪。
+          // portal 进 `.content`（**不是**滚动容器 `.tuning-scroll`，也不是带 clip-path 的 `.device-body`）：
+          // 该容器不建层叠上下文，`z-index` 直接与标签带比较，卡片因此能盖到标签带那一片；
+          // 换成 `.device-body` 会被它的 clip-path 裁在标签带下沿。
           // 它仍是 fixed、也在滚动容器之外，所以不随内容滚动位移，跟手锁定靠的就是这一点；
           // 挂进滚动容器或套上 transform 祖先，fixed 的包含块会跟着内容滚（滚动多少偏多少）。
           <div

@@ -171,8 +171,8 @@ export default function App() {
 
   const bodyRef = useRef<HTMLDivElement | null>(null);
   const [bodyNode, setBodyNode] = useState<HTMLDivElement | null>(null);
-  /** 拖拽悬浮层的挂载容器（`.device-body`，带 clip-path）：挂进去才会被裁在内容区边界 */
-  const [devBodyNode, setDevBodyNode] = useState<HTMLDivElement | null>(null);
+  /** 拖拽悬浮层的挂载容器（`.content`）：挂在内容区外壳上，才压得住标签带且不被裁剪 */
+  const [contentNode, setContentNode] = useState<HTMLElement | null>(null);
   const devFxRef = useRef<HTMLDivElement | null>(null);
   useGlassRing(devFxRef);
   useEdgeTintLayer(devFxRef);
@@ -486,7 +486,10 @@ export default function App() {
               onToggleChannel={toggleChannel}
             />
 
-            <main className={`content${installedDevices.length === 0 ? " is-empty" : ""}`}>
+            <main
+              className={`content${installedDevices.length === 0 ? " is-empty" : ""}`}
+              ref={setContentNode}
+            >
           <DeviceTabs
             devices={installedDevices}
             selectedGuid={selectedGuid}
@@ -505,7 +508,7 @@ export default function App() {
             onDone={notify}
           />
 
-          <div className="device-body" ref={setDevBodyNode}>
+          <div className="device-body">
             {/* 设备页是**单提交硬切**：key=pageGuid（数据归属，配置到位才换页，见上方注释），
                 直接 keyed 替换——React 在同一次 commit 里卸旧页、挂新页，浏览器等两者都完成后
                 才绘制一次，**不存在「旧页已消失、新页未挂上」的中间帧**。
@@ -643,7 +646,7 @@ export default function App() {
         blocksDrag={blocksDragApi}
         effectsDrag={effectsDragApi}
         flyHost={bodyNode}
-        overlayHost={devBodyNode}
+        overlayHost={contentNode}
         classForKey={overlayClassForKey}
         styleForKey={overlayStyleForKey}
         effectClassForKey={effectOverlayClassForKey}

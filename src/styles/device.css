@@ -7,12 +7,6 @@
   display: flex;
   flex-direction: column;
   overflow: hidden;
-  /* clip-path 只为拖拽悬浮层而加：它是 portal 进来的 `position: fixed` 元素，
-     祖先的 overflow 裁不到它（包含块在视口），而 **clip-path 会连带裁剪整棵子树**，
-     于是卡片被裁在内容区边界（标签栏上方那节不漏出）。
-     选择 clip-path 而非给容器加 transform：transform 会把 fixed 变成"相对容器"的包含块，
-     容器若是滚动容器，fixed 会跟着内容滚，跟手就失效（滚动多少偏多少）。
-     clip-path 不创建包含块、也不改子元素定位，`.device-body` 内的染色 canvas 与滚动内容都不受影响。 */
   clip-path: inset(0);
 }
 

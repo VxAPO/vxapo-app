@@ -159,8 +159,8 @@ export function useDragSort({ group, markDirty, overlayContent, commitOrder }: U
     // 刻意避开 translate3d / will-change：那会把悬浮层升成合成层，拖动停住时
     // 文字栅格与常规层不同（见 DragLayer 的「落地交接」注释），跟手过程中得不偿失。
     //
-    // 坐标就是**视口坐标**：悬浮层 portal 进 `.device-body`，而那个容器只用 clip-path 裁剪、
-    // 不带 transform，所以 fixed 仍相对视口定位、滚动时不位移，跟手锁定靠的就是这一点。
+    // 坐标就是**视口坐标**：悬浮层 portal 进 `.content`，容器不带 transform、也不带 clip-path，
+    // 所以 fixed 仍相对视口定位、滚动时不位移，跟手锁定靠的就是这一点。
     // 换成 transform 包含块、或挪进滚动容器，fixed 都会跟着内容滚。
     let left = d.originLeft + snapPx(x - d.startX);
     let top = d.originTop + snapPx(y - d.startY);

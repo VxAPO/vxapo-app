@@ -60,28 +60,31 @@ describe("拖拽时序契约", () => {
     expect(cssMs).toBeLessThanOrEqual(FLY_TOTAL_MS);
   });
 
-  it("飞行副本的层级：压过染色层，并被设备标签栏遮住", () => {
+  it("拖拽悬浮层的层级：压过标签带，仍低于浮层提示", () => {
     const read = (p: string) =>
       readFileSync(fileURLToPath(new URL(p, import.meta.url)), "utf8");
 
-    // 副本要压过染色 canvas，否则会被当成背景染色蒙住
+    // 飞行副本要压过染色 canvas，否则会被当成背景染色蒙住
     const flyZ = Number(/\.drag-fly\.fly-anim\s*\{[^}]*?z-index:\s*(\d+)/.exec(read("../styles/curve.css"))?.[1]);
     expect(flyZ).toBeGreaterThan(Z_TOOL_SHADE);
 
-    // 副本挂进滚动内容层后，层级只在 .device-body 这个层叠上下文内比较；
-    // 该上下文必须低于标签栏（.tab-bar），这才是「副本被标签栏遮住」的机制。
-    // 一旦 .device-body 丢了 z-index: 0，副本的 z-index 就会拿到根上下文去比，直接盖住标签栏。
-    const bodyBlock = /\.device-body\s*\{[^}]*\}/.exec(read("../styles/device.css"))?.[0] ?? "";
-    expect(bodyBlock).toMatch(/position:\s*relative/);
-    const bodyZ = Number(/z-index:\s*(\d+)/.exec(bodyBlock)?.[1]);
-    const tabZ = Number(/\.tab-bar\s*\{[^}]*?z-index:\s*(\d+)/.exec(read("../styles/tabs.css"))?.[1]);
-    expect(bodyZ).toBeLessThan(tabZ);
+    // 抓取悬浮层挂在 `.content` 上：该容器一旦自建层叠上下文，z-index 就只在内部比较，
+    // 整块被标签带压住，卡片拖到标签带那一片就看不见。
+    const contentBlock = /\.content\s*\{[^}]*\}/.exec(read("../styles/cards.css"))?.[0] ?? "";
+    expect(contentBlock).not.toMatch(/transform:/);
+    expect(contentBlock).not.toMatch(/filter:/);
+    expect(contentBlock).not.toMatch(/isolation:/);
+    expect(contentBlock).not.toMatch(/clip-path:/);
 
-    // 悬浮层被裁在内容区边界靠的是 `.device-body` 的 clip-path（clip-path 会连整棵子树一起裁，
-    // 包括 fixed 后代）；须避开「给容器加 transform」那种做法：fixed 的包含块会变成容器，
-    // 而滚动容器里的包含块跟着内容跑，现象就是「滚动多少、卡片偏多少」，跟手直接失效。
-    const deviceBodyBlock = /\.device-body\s*\{[^}]*\}/.exec(read("../styles/device.css"))?.[0] ?? "";
-    expect(deviceBodyBlock).toMatch(/clip-path:\s*inset\(0\)/);
+    // 悬浮层要盖过标签带（否则拖到那里就被遮住），又要低于 Toast 与浮层菜单。
+    const overlayZ = Number(/\.drag-fly\.overlay-fixed\s*\{[^}]*?z-index:\s*(\d+)/.exec(read("../styles/curve.css"))?.[1]);
+    const tabZ = Number(/\.tab-bar\s*\{[^}]*?z-index:\s*(\d+)/.exec(read("../styles/tabs.css"))?.[1]);
+    const toastZ = Number(/z-index:\s*(\d+)/.exec(read("../styles/toast.css"))?.[1]);
+    expect(overlayZ).toBeGreaterThan(tabZ);
+    expect(overlayZ).toBeLessThan(toastZ);
+
+    // 跟手锁定依赖 fixed 的包含块是视口：滚动容器一旦有 transform，包含块跟着内容跑，
+    // 现象就是「滚动多少、卡片偏多少」。
     const scrollBlock = /\.tuning-scroll\s*\{[^}]*\}/.exec(read("../styles/device.css"))?.[0] ?? "";
     expect(scrollBlock).not.toMatch(/transform:/);
   });

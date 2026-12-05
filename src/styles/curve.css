@@ -819,9 +819,8 @@
 }
 
 /* 抓取悬浮层：top/left 恒为 0 作静态基准，跟手位移由 JS 写 transform（不触发布局）。
-   它被 portal 进 `.device-body`（DragLayer）：一是层级落进那个层叠上下文，和飞行副本一样被设备
-   标签栏挡住；二是 `.device-body` 的 `clip-path: inset(0)` 会连带裁剪整棵子树，卡片被裁在内容区
-   边界、标签栏上方保持裁净。
+   它被 portal 进 `.content`（DragLayer）：该容器不建层叠上下文，z-index 直接与标签带比较，
+   卡片可以盖到标签带那一片；挂进带 clip-path 的 `.device-body` 会被裁在标签带下沿。
    `position` 是 fixed 且在滚动容器之外，所以**不随内容滚动位移**，跟手锁定靠这一点：
    一旦给它套上 transform 祖先（尤其是滚动容器），fixed 的包含块会变成那个祖先、跟着内容跑，
    现象是「滚动多少、卡片就偏多少」。
@@ -830,7 +829,8 @@
   position: fixed;
   top: 0;
   left: 0;
-  z-index: 75;
+  /* 压过标签带(40)、框选盒(40) 与染色层(25/26/35/36)，仍低于 Toast 与浮层菜单(70) */
+  z-index: 45;
   pointer-events: none;
   box-shadow: 0 10px 28px rgba(0, 0, 0, 0.18);
   animation: drag-shadow-lift 0.18s ease-out;

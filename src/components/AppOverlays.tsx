@@ -54,7 +54,7 @@ interface AppOverlaysProps {
   effectsDrag: DragSourceApi;
   /** 飞行副本的挂载容器（滚动内容层 `.tuning-scroll`）：副本必须挂进容器才随内容滚 */
   flyHost: HTMLElement | null;
-  /** 抓取悬浮层的挂载容器（`.device-body`）：吃它的 clip-path 裁剪，须为非滚动容器 */
+  /** 抓取悬浮层的挂载容器（`.content`）：容器不建层叠上下文，卡片才能压过标签带 */
   overlayHost: HTMLElement | null;
   classForKey: (key: string) => string;
   styleForKey: (key: string) => React.CSSProperties | undefined;
