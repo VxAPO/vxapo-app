@@ -13,8 +13,7 @@
     "electron:dev": "node electron/launch-elevated.mjs",
     "electron:borderless": "node electron/launch-elevated.mjs --borderless",
     "electron:build": "npm run build && set \"NODE_OPTIONS=--use-system-ca\"&& electron-builder --win nsis",
-    "tauri": "tauri",
-    "build:win": "tauri build",
+    "build:win": "npm run electron:build",
     "release": "node scripts/release.mjs",
     "sync:driver-schema": "node scripts/sync-driver-schema.mjs",
     "icon:fix": "node_modules\\rcedit\\bin\\rcedit-x64.exe dist-electron\\win-unpacked\\VxAPO.exe --set-icon icons\\icon.ico"
@@ -28,9 +27,6 @@
     "@radix-ui/react-slider": "^1.4.7",
     "@radix-ui/react-switch": "^1.3.7",
     "@resvg/resvg-js": "^2.6.2",
-    "@tauri-apps/api": "^2",
-    "@tauri-apps/plugin-dialog": "^2.7.2",
-    "@tauri-apps/plugin-opener": "^2",
     "framer-motion": "^13.0.0",
     "lucide-react": "^1.28.0",
     "react": "^19.1.0",
@@ -41,7 +37,6 @@
   },
   "devDependencies": {
     "@tailwindcss/vite": "^4.3.3",
-    "@tauri-apps/cli": "^2",
     "@types/node": "^26.1.2",
     "@types/react": "^19.1.8",
     "@types/react-dom": "^19.1.6",
