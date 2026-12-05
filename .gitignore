@@ -58,3 +58,6 @@ vapo-bench-profile/
 
 # dev Electron profile（含锁文件，vite watch 已排除）
 .dev-user-data/
+
+# 排查日志与临时探针
+.dsh-logs/
