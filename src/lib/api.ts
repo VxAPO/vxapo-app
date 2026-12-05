@@ -167,6 +167,11 @@ export async function readProgress(tag: string): Promise<string> {
   return invokeOrDefault("read_progress", { tag }, "");
 }
 
+/** 让窗口底色跟随界面主题。 */
+export async function setWindowTheme(dark: boolean): Promise<void> {
+  await invokeOrDefault("set_theme", { dark }, undefined);
+}
+
 /** 读取导入对话框选中的本地文件内容。 */
 export async function readImportFile(path: string): Promise<string> {
   return invokeOrDefault("read_import_file", { path }, "");

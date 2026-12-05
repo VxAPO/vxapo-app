@@ -1,5 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import type { ThemeMode } from "../lib/model";
+import { setWindowTheme } from "../lib/api";
 
 const THEME_TRANSITION_MS = 420;
 
@@ -48,6 +49,7 @@ export function useTheme() {
     if (prevAppliedRef.current === null) {
       root.dataset.theme = themeApplied;
       prevAppliedRef.current = themeApplied;
+      void setWindowTheme(themeApplied === "dark");
       return;
     }
 
@@ -57,6 +59,7 @@ export function useTheme() {
     root.classList.add("theme-transition");
     root.dataset.theme = themeApplied;
     prevAppliedRef.current = themeApplied;
+    void setWindowTheme(themeApplied === "dark");
 
     window.clearTimeout(transitionTimerRef.current);
     transitionTimerRef.current = window.setTimeout(() => {

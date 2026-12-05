@@ -23,14 +23,28 @@
       html[data-theme="light"] #root {
         background: #f0f3f6 !important;
       }
+      /* 主题未定前用中性深色，避免首帧闪白 */
+      html,
+      body,
+      #root {
+        background: #16181b;
+      }
     </style>
     <script>
       (function () {
+        // 首帧主题：已保存的选择优先，其次跟随系统
         try {
-          var dark =
-            window.matchMedia &&
-            window.matchMedia("(prefers-color-scheme: dark)").matches;
-          document.documentElement.dataset.theme = dark ? "dark" : "light";
+          var stored = localStorage.getItem("vxapo.theme");
+          var theme;
+          if (stored === "dark" || stored === "light") {
+            theme = stored;
+          } else {
+            var dark =
+              window.matchMedia &&
+              window.matchMedia("(prefers-color-scheme: dark)").matches;
+            theme = dark ? "dark" : "light";
+          }
+          document.documentElement.dataset.theme = theme;
         } catch (e) {
           document.documentElement.dataset.theme = "light";
         }

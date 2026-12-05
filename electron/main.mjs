@@ -484,6 +484,11 @@ function registerIpc(win) {
     const content = fs.readFileSync(deviceConfigPath(guid), "utf8");
     fs.writeFileSync(p, content, "utf8");
   });
+  // 窗口底色跟随界面主题：拖拽宽度与启动首帧时漏出的就是这层
+  h("set_theme", ({ dark }) => {
+    win.setBackgroundColor(dark ? "#16181b" : "#f0f3f6");
+    return null;
+  });
   h("save_dialog", async (opts = {}) => {
     const r = await dialog.showSaveDialog(win, {
       title: opts.title,
