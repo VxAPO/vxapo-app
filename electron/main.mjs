@@ -1,6 +1,5 @@
-// VxAPO Electron 主进程：src-tauri/src/lib.rs 的 1:1 移植（双模运行：
-// 前端 api.ts 优先走 window.vxapo，Tauri 路径保留）。
-// 命令语义、错误码（E_*）、提权脚本、进度文件格式均与 Rust 侧逐字对齐。
+// VxAPO Electron 主进程：经 preload 暴露的 window.vxapo 承载全部 IPC 命令。
+// 命令语义、错误码（E_*）、提权脚本、进度文件格式由前端契约与 CLI 契约共同约束。
 import { app, BrowserWindow, dialog, ipcMain, shell } from "electron";
 import { spawn, spawnSync } from "node:child_process";
 import { createReadStream } from "node:fs";
@@ -28,7 +27,6 @@ app.setPath(
 // ── 错误码（与 Rust 侧一致，前端 friendlyError 按码查 i18n）──
 const E_TIMEOUT = "E_TIMEOUT";
 const E_ELEVATION = "E_ELEVATION";
-const E_SCRIPT = "E_SCRIPT";
 const E_OP_FAILED = "E_OP_FAILED";
 const E_INSTALL_FAILED = "E_INSTALL_FAILED";
 const E_CLI_SPAWN = "E_CLI_SPAWN";
@@ -403,7 +401,7 @@ async function runCliWithEvents(cli, args, tag, onEvent) {
   throw new Error(msg);
 }
 
-// ── IPC 命令（与 lib.rs 同名同语义）──
+// ── IPC 命令（命令名与参数由 src/lib/api.ts 的封装约定）──
 function registerIpc(win) {
   const h = (name, fn) => ipcMain.handle(name, (_e, args = {}) => fn(args));
   // 目录由安装器授权 INTERACTIVE:Modify（见 build/installer.nsh）。
@@ -529,7 +527,7 @@ function registerIpc(win) {
       return "";
     }
   });
-  // ── 窗口控制（对应 useWindowControls 的 Tauri API）──
+  // ── 窗口控制（对应 useWindowControls 的四个动作）──
   h("win_minimize", () => win?.minimize());
   h("win_toggle_maximize", () => {
     if (!win) return false;
@@ -624,7 +622,7 @@ function createWindow() {
   mainWindow.on("page-title-updated", (e) => e.preventDefault());
   mainWindow.setTitle("VxAPO");
   mainWindow.webContents.on("did-finish-load", () => {
-    // 与 Tauri show_main_window 同款：内容就绪后再显示，防白屏一闪
+    // 内容就绪后再显示，防白屏一闪
     if (!mainWindow.isVisible()) mainWindow.show();
     mainWindow.maximize();
   });
@@ -642,7 +640,7 @@ async function ensureVite() {
   if (app.isPackaged) return;
   try {
     await fetch("http://localhost:1420/");
-    return; // 已有 dev server（比如 tauri dev 在跑）
+    return; // 已有 dev server 在跑
   } catch {
     /* start one */
   }

@@ -1,9 +1,7 @@
 import { memo, useCallback, useEffect, useRef, useState, type DragEvent, type ChangeEvent } from "react";
 import * as Dialog from "@radix-ui/react-dialog";
 import { Plus, X } from "lucide-react";
-import { getCurrentWebview } from "@tauri-apps/api/webview";
 import type { Device } from "../lib/model";
-import { readImportFile } from "../lib/api";
 import { t } from "../lib/i18n/core";
 import VxSelect from "./VxSelect";
 import OverlayScrollbar from "./OverlayScrollbar";
@@ -31,45 +29,6 @@ function ImportDialog({
   const [dragOver, setDragOver] = useState(false);
   const inputRef = useRef<HTMLInputElement | null>(null);
   const previewRef = useRef<HTMLPreElement>(null);
-
-  // Tauri 文件拖放事件：比 HTML5 drop 更可靠，读取路径后由 Rust 读内容
-  useEffect(() => {
-    if (!open) return;
-    let unlisten: (() => void) | undefined;
-    (async () => {
-      try {
-        if (!("__TAURI_INTERNALS__" in window)) return;
-        unlisten = await getCurrentWebview().onDragDropEvent((event) => {
-          if (event.payload.type !== "drop") return;
-          const path = event.payload.paths?.[0];
-          if (!path) return;
-          (async () => {
-            try {
-              if (!path.toLowerCase().endsWith(".toml")) {
-                setError(t("import.invalid"));
-                return;
-              }
-              const text = await readImportFile(path);
-              if (!text.trim()) {
-                setError(t("import.empty"));
-                return;
-              }
-              setFileName(path.split(/[\\/]/).pop() ?? path);
-              setFileText(text);
-              setError("");
-            } catch {
-              setError(t("import.readError"));
-            }
-          })();
-        });
-      } catch {
-        /* 非 Tauri 或旧版 API，保留 HTML5 drop */
-      }
-    })();
-    return () => {
-      unlisten?.();
-    };
-  }, [open]);
 
   useEffect(() => {
     if (open) {

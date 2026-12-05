@@ -662,7 +662,7 @@
 
 /* ── 视图切换（语义视图 / 参数视图） ─────────────────────────── */
 
-/* 死区容器：顶栏整体是 `data-tauri-drag-region` 区，双击会最大化/还原；点歪到切换控件
+/* 死区容器：顶栏整体是 `data-app-drag-region` 区，双击会最大化/还原；点歪到切换控件
    四周时事件落在这里而不是顶栏，于是不误触发。这圈靠 padding 撑出来，并负责居中。 */
 .view-seg-zone {
   position: absolute;
@@ -672,7 +672,7 @@
   display: inline-flex;
   padding: 8px;
   /* Electron/Chromium 的 app-region 按「区域」命中测试，未标记子元素仍算拖拽区，
-     必须显式 no-drag，这圈死区才和 Tauri 一致（点什么都不会发生，不误触最大化） */
+     必须显式 no-drag，这圈死区才不误触最大化 */
   -webkit-app-region: no-drag;
 }
 

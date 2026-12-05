@@ -1,5 +1,4 @@
 import { useCallback, useEffect, useState } from "react";
-import { getCurrentWindow } from "@tauri-apps/api/window";
 
 type VxapoBridge = {
   invoke: <T>(cmd: string, args?: Record<string, unknown>) => Promise<T>;
@@ -15,68 +14,24 @@ export function useWindowControls() {
 
   useEffect(() => {
     let dispose: (() => void) | undefined;
-    const init = async () => {
-      // Electron 双模：走 window.vxapo 桥；否则回退 Tauri
-      const bridge = vxapoBridge();
-      if (bridge) {
-        void bridge.invoke<boolean>("win_is_maximized").then(setIsMax);
-        dispose = bridge.listen("win-max-state", (v) => setIsMax(!!v));
-        return;
-      }
-      try {
-        const w = getCurrentWindow();
-        setIsMax(await w.isMaximized());
-        const unlisten = await w.onResized(() => {
-          void w.isMaximized().then(setIsMax);
-        });
-        dispose = unlisten;
-      } catch {
-        /* web fallback */
-      }
-    };
-    void init();
+    const bridge = vxapoBridge();
+    if (!bridge) return;
+    void bridge.invoke<boolean>("win_is_maximized").then(setIsMax);
+    dispose = bridge.listen("win-max-state", (v) => setIsMax(!!v));
     return () => dispose?.();
   }, []);
 
   const minimize = useCallback(() => {
-    const bridge = vxapoBridge();
-    if (bridge) {
-      void bridge.invoke("win_minimize");
-      return;
-    }
-    try {
-      void getCurrentWindow().minimize();
-    } catch {
-      /* web fallback */
-    }
+    void vxapoBridge()?.invoke("win_minimize");
   }, []);
 
   const toggleMaximize = useCallback(async () => {
-    const bridge = vxapoBridge();
-    if (bridge) {
-      setIsMax(!!(await bridge.invoke<boolean>("win_toggle_maximize")));
-      return;
-    }
-    try {
-      const w = getCurrentWindow();
-      await w.toggleMaximize();
-      setIsMax(await w.isMaximized());
-    } catch {
-      /* web fallback */
-    }
+    const isMaxNow = await vxapoBridge()?.invoke<boolean>("win_toggle_maximize");
+    if (typeof isMaxNow === "boolean") setIsMax(isMaxNow);
   }, []);
 
   const close = useCallback(() => {
-    const bridge = vxapoBridge();
-    if (bridge) {
-      void bridge.invoke("win_close");
-      return;
-    }
-    try {
-      void getCurrentWindow().close();
-    } catch {
-      /* web fallback */
-    }
+    void vxapoBridge()?.invoke("win_close");
   }, []);
 
   return { isMax, minimize, toggleMaximize, close };

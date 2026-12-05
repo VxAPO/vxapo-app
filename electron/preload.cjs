@@ -1,5 +1,4 @@
-// preload（沙箱化 preload 只支持 CommonJS）：暴露 window.vxapo，
-// 与 Tauri invoke 同形的双模桥（invoke/listen）。
+// preload（沙箱化 preload 只支持 CommonJS）：暴露 window.vxapo 桥（invoke/listen）。
 const { contextBridge, ipcRenderer } = require("electron");
 
 const ALLOWED_CHANNELS = new Set(["install-progress", "win-max-state"]);

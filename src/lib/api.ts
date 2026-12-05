@@ -1,15 +1,11 @@
 // VxAPO App — 命令封装（文件系统 + CLI --json）
 
-import { invoke } from "@tauri-apps/api/core";
-import { listen } from "@tauri-apps/api/event";
 import type { Device, MigrationReport, StaleInstall } from "./model";
 import { t } from "./i18n/core";
 
-const isTauri =
-  typeof window !== "undefined" && "__TAURI_INTERNALS__" in window;
 /**
- * Electron 双模：主进程 preload 暴露 window.vxapo（invoke/listen，语义与
- * Tauri invoke 1:1）。存在即优先走 Electron 桥，否则回退 Tauri，最后兜底值。
+ * 主进程 preload 暴露 window.vxapo（invoke/listen）。沙箱化 preload 只在
+ * Electron 窗口里注入，它缺席就表示浏览器直开或 vitest。
  */
 const isElectron =
   typeof window !== "undefined" &&
@@ -25,24 +21,20 @@ const vxapo = (): VxapoBridge =>
   (window as unknown as { vxapo: VxapoBridge }).vxapo;
 
 /**
- * 非 Tauri 环境（浏览器直开 / vitest）的统一降级入口：跳过 IPC 返回兜底值。
- * 之前每个 API 各自开头写一遍 `if (!isTauri) return …`，收敛到这里一处。
+ * 浏览器直开与 vitest 下没有主进程，统一在此跳过 IPC 返回兜底值。
  */
 async function invokeOrDefault<T>(
   cmd: string,
   args: Record<string, unknown> | undefined,
   fallback: T,
 ): Promise<T> {
-  if (isElectron) {
-    try {
-      return await vxapo().invoke<T>(cmd, args ?? {});
-    } catch (e) {
-      // 与 Tauri 的拒绝形态对齐：抛纯字符串（friendlyError 按 E_* 码解析）
-      throw e instanceof Error ? e.message : String(e);
-    }
+  if (!isElectron) return fallback;
+  try {
+    return await vxapo().invoke<T>(cmd, args ?? {});
+  } catch (e) {
+    // 抛纯字符串，friendlyError 按 E_* 码解析
+    throw e instanceof Error ? e.message : String(e);
   }
-  if (!isTauri) return fallback;
-  return args === undefined ? invoke<T>(cmd) : invoke<T>(cmd, args);
 }
 
 export async function readConfig(guid: string): Promise<string> {
@@ -97,7 +89,7 @@ export async function listStaleInstalls(): Promise<StaleInstall[]> {
   return invokeOrDefault("list_stale_installs", undefined, []);
 }
 
-/** 迁移旧 GUID 到当前端点（需要管理员，Tauri 侧自动提权）。 */
+/** 迁移旧 GUID 到当前端点（需要管理员，主进程在权限不足时自动提权）。 */
 export async function migrateStaleInstall(
   from: string,
   to: string,
@@ -133,7 +125,7 @@ import type { InstallProgressEvent } from "./generated";
 
 export type { InstallProgressEvent } from "./generated";
 
-/** 安装结果 = 进度流里 `complete` 事件的载荷（src-tauri 取进度文件最后一行）。 */
+/** 安装结果 = 进度流里 `complete` 事件的载荷（主进程取进度文件最后一行）。 */
 export type InstallResult = Extract<
   InstallProgressEvent,
   { event: "complete" }
@@ -155,20 +147,17 @@ export async function rollbackInstall(guid: string): Promise<void> {
 export async function onInstallProgress(
   cb: (ev: InstallProgressEvent) => void,
 ): Promise<() => void> {
-  if (isElectron) {
-    return vxapo().listen("install-progress", (payload) =>
-      cb(payload as InstallProgressEvent),
-    );
-  }
-  if (!isTauri) return () => {};
-  return listen<InstallProgressEvent>("install-progress", (e) => cb(e.payload));
+  if (!isElectron) return () => {};
+  return vxapo().listen("install-progress", (payload) =>
+    cb(payload as InstallProgressEvent),
+  );
 }
 
 export async function readProgress(tag: string): Promise<string> {
   return invokeOrDefault("read_progress", { tag }, "");
 }
 
-/** 读取拖拽导入文件内容（Tauri 文件拖放事件路径）。 */
+/** 读取导入对话框选中的本地文件内容。 */
 export async function readImportFile(path: string): Promise<string> {
   return invokeOrDefault("read_import_file", { path }, "");
 }
@@ -180,19 +169,11 @@ export async function exportConfig(guid: string): Promise<void> {
     defaultPath: `config-${guid}.toml`,
     filters: [{ name: "TOML", extensions: ["toml"] }],
   };
-  if (isElectron) {
-    const path = await vxapo().invoke<string | null>("save_dialog", opts);
-    if (!path) return;
-    await invokeOrDefault("export_config", { guid, path }, undefined);
-    await invokeOrDefault("open_in_explorer", { path }, undefined);
-    return;
-  }
-  if (!isTauri) return;
-  const { save } = await import("@tauri-apps/plugin-dialog");
-  const path = await save(opts);
+  if (!isElectron) return;
+  const path = await vxapo().invoke<string | null>("save_dialog", opts);
   if (!path) return;
-  await invoke("export_config", { guid, path });
-  await invoke("open_in_explorer", { path });
+  await invokeOrDefault("export_config", { guid, path }, undefined);
+  await invokeOrDefault("open_in_explorer", { path }, undefined);
 }
 
 export function isInstalled(d: Device): boolean {
@@ -204,7 +185,7 @@ export function isInstalled(d: Device): boolean {
   );
 }
 
-/** Rust 侧结构化错误码（lib.rs 的 `E_*`）→ i18n 键；未知码回落到 error.operation。 */
+/** 主进程结构化错误码（`E_*`）→ i18n 键；未知码回落到 error.operation。 */
 const ERROR_KEYS: Record<string, string> = {
   E_TIMEOUT: "error.timeout",
   E_ELEVATION: "error.elevation",
@@ -222,7 +203,7 @@ const ERROR_KEYS: Record<string, string> = {
 /**
  * 把后端错误转成给用户看的文案。
  *
- * Rust 侧只传错误码（`E_Xxx`，可带 `: 详情`）；码走 i18n，详情（OS 错误码、CLI 输出片段）
+ * 主进程只传错误码（`E_Xxx`，可带 `: 详情`）；码走 i18n，详情（OS 错误码、CLI 输出片段）
  * 原样附在后面供排障。CLI 自己写出的错误文本不含码，按原文透传。
  */
 export function friendlyError(e: unknown): string {

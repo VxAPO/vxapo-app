@@ -35,13 +35,13 @@ function TopBar({
   // 设备状态直接订阅 store。通道状态由 store 内部维护，打开通道选择器不禁用语义视图。
   const noDevices = useDeviceStore((s) => s.devices.filter(isInstalled).length === 0);
   return (
-    <div className="topbar" data-tauri-drag-region>
+    <div className="topbar" data-app-drag-region>
       <img className="logo" src={logoUrl} alt="VxAPO" draggable={false} />
       <button className="pill" type="button" onClick={onOpenSettings}>{t("settings")}</button>
       <button className="pill" type="button" disabled={noDevices} onClick={onImport}>{t("import")}</button>
       <button className="pill" type="button" disabled={noDevices} onClick={onExport}>{t("export")}</button>
-      <span className="spacer" data-tauri-drag-region />
-      {/* 视图切换外面这圈是「死区」：容器不挂 data-tauri-drag-region，点歪到控件四周
+      <span className="spacer" data-app-drag-region />
+      {/* 视图切换外面这圈是「死区」：容器不挂 data-app-drag-region，点歪到控件四周
           不会落到顶栏/占位条的拖拽区上，也就不会触发双击最大化/还原。靠 padding 撑出这一圈，
           居中仍由它负责，视觉与布局不变（尺寸见 topbar.css 的 .view-seg-zone）。 */}
       <span className="view-seg-zone">
@@ -59,7 +59,7 @@ function TopBar({
           </button>
         </div>
       </span>
-      <span className="spacer" data-tauri-drag-region />
+      <span className="spacer" data-app-drag-region />
       <button className="pill winbtn" type="button" aria-label={t("minimize")} onClick={onMinimize}>
         <Minus size={16} />
       </button>
