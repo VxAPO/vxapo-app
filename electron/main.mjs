@@ -8,6 +8,7 @@ import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import readline from "node:readline";
+import { writeFileAtomic } from "./atomicWrite.mjs";
 import { buildElevationPs1, buildElevationVbs, decodeText } from "./elevation.mjs";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -409,13 +410,13 @@ async function runCliWithEvents(cli, args, tag, onEvent) {
 function registerIpc(win) {
   const h = (name, fn) => ipcMain.handle(name, (_e, args = {}) => fn(args));
   // 目录由安装器授权 INTERACTIVE:Modify（见 build/installer.nsh）。
-  // 失败仅在旧 GUID 迁移后 config.toml 继承管理员 ACL 时发生，由前端
-  // configStore.writeConfigSafe 捕获并调 repair_stale_acl 修复后重试。
+  // ACL 拒绝或路径异常以外的失败由前端 configStore.writeConfigSafe 捕获并
+  // 调 repair_stale_acl 修复后重试；占用类错误在落盘层自己重试。
   h("write_config", ({ guid, content }) => {
     fs.mkdirSync(deviceDir(guid), { recursive: true });
-    const tmp = path.join(deviceDir(guid), "config.toml.tmp");
-    fs.writeFileSync(tmp, content, "utf8");
-    fs.renameSync(tmp, deviceConfigPath(guid));
+    writeFileAtomic(fs, deviceConfigPath(guid), content, {
+      tmpPath: path.join(deviceDir(guid), "config.toml.tmp"),
+    });
   });
   h("read_config", ({ guid }) => {
     try {
