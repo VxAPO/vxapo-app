@@ -151,31 +151,6 @@
   animation: vx-spin 0.7s linear infinite;
 }
 
-/* 安装/卸载实时进度 */
-.op-progress {
-  margin: 12px 0 0 24px;
-  width: 300px;
-  padding: 10px 12px;
-  max-height: 180px;
-  overflow-y: auto;
-  position: relative;
-  mask-image:
-    linear-gradient(to bottom, transparent 0, #000 10px, #000 calc(100% - 10px), transparent 100%),
-    linear-gradient(to right, transparent calc(100% - 8px), #000 calc(100% - 8px));
-  -webkit-mask-image:
-    linear-gradient(to bottom, transparent 0, #000 10px, #000 calc(100% - 10px), transparent 100%),
-    linear-gradient(to right, transparent calc(100% - 8px), #000 calc(100% - 8px));
-  background: var(--surface-inset);
-  border: 1px solid var(--border);
-  border-radius: 12px;
-  font-family: "Cascadia Mono", Consolas, monospace;
-  font-size: 11px;
-  line-height: 1.7;
-  color: var(--text-secondary);
-  white-space: pre-wrap;
-  word-break: break-all;
-}
-
 @keyframes vx-spin {
   to {
     transform: rotate(360deg);
