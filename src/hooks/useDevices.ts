@@ -1,10 +1,9 @@
 // VxAPO App — 设备列表 / 选中设备。
 //
-// 本 hook 只负责三件事：把错误出口与卸载回调注入 store、驱动首次加载与轮询、
+// 本 hook 只负责三件事：把错误出口注入 store、驱动首次加载与轮询、
 // 暴露派生值（installedDevices / selected）。
 import { useCallback, useEffect, useMemo } from "react";
 import { isInstalled } from "../lib/api";
-import { t } from "../lib/i18n/core";
 import { useDeviceStore } from "../stores/deviceStore";
 import { useUiStore } from "../stores/uiStore";
 import { useInterval } from "./useInterval";
@@ -55,11 +54,6 @@ export function useDevices(paused?: boolean) {
     await useDeviceStore.getState().refresh();
   }, []);
 
-  const confirmUninstall = useCallback(async () => {
-    const name = await useDeviceStore.getState().confirmUninstall();
-    if (name) useUiStore.getState().notify(t("notify.uninstalled", { name }));
-  }, []);
-
   return {
     devices,
     staleInstalls,
@@ -73,7 +67,6 @@ export function useDevices(paused?: boolean) {
     uninstallTarget,
     setUninstallTarget,
     uninstalling,
-    confirmUninstall,
     migrateStale,
     cleanupStale,
     migrateStaleSafe,

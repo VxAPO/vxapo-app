@@ -16,6 +16,7 @@ vi.mock("../lib/api", async (orig) => {
     listDevices: vi.fn(),
     listStaleInstalls: vi.fn(),
     migrateStaleInstall: vi.fn(),
+    uninstallDevice: vi.fn(),
   };
 });
 
@@ -80,6 +81,47 @@ beforeEach(() => {
   vi.clearAllMocks();
   resetStore();
   vi.mocked(api.listStaleInstalls).mockResolvedValue([]);
+});
+
+describe("deviceStore.confirmUninstall 提示出口", () => {
+  it("卸载成功后发出「已卸载」提示并刷新列表", async () => {
+    vi.mocked(api.listDevices).mockResolvedValue([]);
+    vi.mocked(api.uninstallDevice).mockResolvedValue(undefined);
+    const notify = vi.fn();
+    const { useUiStore } = await import("./uiStore");
+    useUiStore.setState({ notify, notice: "" });
+    useDeviceStore.setState({
+      devices: [dev("A", "M16+")],
+      uninstallTarget: dev("A", "M16+"),
+    });
+
+    const name = await useDeviceStore.getState().confirmUninstall();
+
+    expect(name).toBe("M16+");
+    expect(api.uninstallDevice).toHaveBeenCalledWith("A");
+    expect(notify).toHaveBeenCalledWith("已卸载 M16+");
+    expect(useDeviceStore.getState().uninstallTarget).toBeNull();
+  });
+
+  it("卸载失败时不发提示，错误走错误条", async () => {
+    vi.mocked(api.uninstallDevice).mockRejectedValue(new Error("E_OP_FAILED: 失败"));
+    const notify = vi.fn();
+    const errorSink = vi.fn();
+    const { useUiStore } = await import("./uiStore");
+    useUiStore.setState({ notify, notice: "" });
+    useDeviceStore.setState({
+      devices: [dev("A", "M16+")],
+      uninstallTarget: dev("A", "M16+"),
+      errorSink,
+    });
+
+    const name = await useDeviceStore.getState().confirmUninstall();
+
+    expect(name).toBeNull();
+    expect(notify).not.toHaveBeenCalled();
+    expect(errorSink).toHaveBeenCalled();
+    expect(useDeviceStore.getState().uninstalling).toBe(false);
+  });
 });
 
 describe("deviceStore.load 轮询与 stale 同步", () => {

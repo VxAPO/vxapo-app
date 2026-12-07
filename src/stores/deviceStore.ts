@@ -257,6 +257,8 @@ export const useDeviceStore = create<DeviceStore>((set, get) => ({
       get().errorSink?.("");
       await get().refresh();
       set({ uninstallTarget: null });
+      // 提示在动作内发出：调用的组件都直接取 store 动作，避免提示散落在各个调用方。
+      useUiStore.getState().notify(t("notify.uninstalled", { name: target.name }));
       return target.name;
     } catch (e: unknown) {
       get().errorSink?.(friendlyError(e));
