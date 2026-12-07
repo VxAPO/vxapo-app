@@ -18,6 +18,7 @@ import {
   existsSync,
   mkdirSync,
   readFileSync,
+  rmSync,
   statSync,
 } from "node:fs";
 import { dirname, join, resolve } from "node:path";
@@ -118,6 +119,33 @@ for (const [repo, file] of [
 }
 
 // 4) 打包（vite 阶段的 TEMP 重定向已在 package.json build 里内置）。
+//
+// 打包前清掉上一次的暂存目录：electron-builder 解压 Electron 后把 `win-unpacked.tmp`
+// 改名成 `win-unpacked`，目标目录已存在或残留目录被占用时改名失败（EPERM），
+// 报错位置指向改名而不是占用，容易误判成权限问题。
+const staging = join(APP_DIR, "dist-electron");
+for (const dir of ["win-unpacked.tmp", "win-unpacked"]) {
+  const target = join(staging, dir);
+  if (!existsSync(target)) continue;
+  let removed = false;
+  for (let attempt = 1; attempt <= 10 && !removed; attempt++) {
+    try {
+      rmSync(target, { recursive: true, force: true });
+      removed = true;
+    } catch (e) {
+      if (e.code !== "EBUSY" && e.code !== "EPERM") throw e;
+      if (attempt === 10) {
+        console.error(
+          `\n✗ 无法清理 ${target}（持续被占用）：退出正在运行的 VxAPO 或 electron 进程后重试。`,
+        );
+        process.exit(1);
+      }
+      syncSleep(500);
+    }
+  }
+  console.log(`✓ 清理暂存目录 dist-electron/${dir}`);
+}
+
 run("npm run electron:build", APP_DIR);
 
 // 前端重建守卫：cmd 的 `if` 会吞掉整行 && 链，条件为假时 tsc/vite 被静默跳过、
