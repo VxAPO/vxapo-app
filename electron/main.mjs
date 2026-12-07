@@ -8,6 +8,7 @@ import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import readline from "node:readline";
+import { buildElevationPs1, buildElevationVbs, decodeText } from "./elevation.mjs";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const PROGRAM_DATA_ROOT = "C:\\ProgramData\\VxAPO";
@@ -106,6 +107,7 @@ class ElevationFiles {
     this.done = p("done");
     this.outer = p("outer.txt");
     this.logFile = p("log");
+    this.stdout = p("stdout.txt");
   }
   reset() {
     for (const p of [
@@ -115,6 +117,7 @@ class ElevationFiles {
       this.done,
       this.outer,
       this.logFile,
+      this.stdout,
     ]) {
       try {
         fs.unlinkSync(p);
@@ -124,7 +127,16 @@ class ElevationFiles {
     }
   }
   cleanup() {
-    for (const p of [this.ps1, this.vbs, this.outer, this.done]) {
+    // 失败路径同样清理：错误文本已回传给前端，留在临时目录只会在每次尝试后堆积。
+    for (const p of [
+      this.ps1,
+      this.vbs,
+      this.outer,
+      this.done,
+      this.err,
+      this.logFile,
+      this.stdout,
+    ]) {
       try {
         fs.unlinkSync(p);
       } catch {
@@ -141,7 +153,7 @@ class ElevationFiles {
   }
   stderr() {
     try {
-      return fs.readFileSync(this.err, "utf8").trim();
+      return decodeText(fs.readFileSync(this.err)).trim();
     } catch {
       return "";
     }
@@ -162,23 +174,20 @@ class ElevationFiles {
   }
 }
 
-const q = (s) => "'" + String(s).replace(/'/g, "''") + "'";
-
 function buildElevationScripts(cli, args, f, stdoutTo) {
-  const stdout = stdoutTo ? q(stdoutTo) : "$null";
-  const inner =
-    `& ${q(cli)} ${args.map(q).join(" ")} 1> ${stdout} 2> ${q(f.err)}; ` +
-    `$code = $LASTEXITCODE; [System.IO.File]::WriteAllText(${q(f.done)}, "$code"); exit $code`;
+  const inner = buildElevationPs1({
+    cli,
+    args,
+    outPath: stdoutTo ?? "NUL",
+    errPath: f.err,
+    donePath: f.done,
+  });
   try {
     fs.writeFileSync(f.ps1, inner);
   } catch (e) {
     throw coded(E_SCRIPT, e.message);
   }
-  const vbs =
-    'On Error Resume Next\r\nSet s = CreateObject("Shell.Application")\r\n' +
-    `r = s.ShellExecute("powershell.exe", "-NoProfile -ExecutionPolicy Bypass -File ${f.ps1}", "", "runas", 0)\r\n` +
-    'If r <= 32 Then\r\n  Set fso = CreateObject("Scripting.FileSystemObject")\r\n' +
-    `  fso.CreateTextFile("${f.outer}", True).Write CStr(r)\r\nEnd If`;
+  const vbs = buildElevationVbs({ ps1Path: f.ps1, outerPath: f.outer });
   try {
     fs.writeFileSync(f.vbs, vbs);
   } catch (e) {
@@ -229,15 +238,9 @@ async function pollCompletion(f, timeoutMs, pollMs, onTick) {
 
 async function runCliElevated(cli, args, tag) {
   const f = new ElevationFiles(tag);
-  const progress = progressPath(tag);
   f.reset();
-  try {
-    fs.unlinkSync(progress);
-  } catch {
-    /* ignore */
-  }
   f.log("start");
-  buildElevationScripts(cli, args, f, progress);
+  buildElevationScripts(cli, args, f, f.stdout);
   spawnElevation(f);
   f.log("spawned");
   const outcome = await pollCompletion(f, 90_000, 300);
@@ -245,22 +248,7 @@ async function runCliElevated(cli, args, tag) {
     f.log("done-ok");
     let out = "";
     try {
-      out = fs.readFileSync(progress, "utf8");
-    } catch {
-      /* ignore */
-    }
-    try {
-      fs.unlinkSync(f.logFile);
-    } catch {
-      /* ignore */
-    }
-    try {
-      fs.unlinkSync(progress);
-    } catch {
-      /* ignore */
-    }
-    try {
-      fs.unlinkSync(f.err);
+      out = decodeText(fs.readFileSync(f.stdout));
     } catch {
       /* ignore */
     }
@@ -296,24 +284,24 @@ async function runCliElevatedStream(cli, args, tag, onEvent) {
   f.log("stream-spawned");
   let offset = 0;
   const drain = () => {
-    // 增量读取：只推进到最后一个完整行（含换行），避免切半行丢事件
-    let s;
+    // 增量读取：只推进到最后一个完整行（含换行），避免切半行丢事件。
+    // 推进量按原始字节算：CLI 写的是 UTF-8，字符数换算回字节在含多字节文本时会偏。
+    let buf;
     try {
       const stat = fs.statSync(progress);
       if (stat.size <= offset) return;
       const fd = fs.openSync(progress, "r");
       const len = stat.size - offset;
-      const buf = Buffer.alloc(len);
+      buf = Buffer.alloc(len);
       fs.readSync(fd, buf, 0, len, offset);
       fs.closeSync(fd);
-      s = buf.toString("utf8");
     } catch {
       return;
     }
-    const lastNl = s.lastIndexOf("\n");
+    const lastNl = buf.lastIndexOf(0x0a);
     if (lastNl < 0) return;
-    const full = s.slice(0, lastNl + 1);
-    offset += Buffer.byteLength(full, "utf8");
+    const full = buf.subarray(0, lastNl + 1).toString("utf8");
+    offset += lastNl + 1;
     for (const line of full.split(/\r?\n/)) {
       if (!line.trim()) continue;
       try {
@@ -550,7 +538,7 @@ function registerIpc(win) {
   });
   h("read_progress", ({ tag }) => {
     try {
-      return fs.readFileSync(progressPath(tag), "utf8");
+      return decodeText(fs.readFileSync(progressPath(tag)));
     } catch {
       return "";
     }
