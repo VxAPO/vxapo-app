@@ -179,9 +179,15 @@
   display: none;
   justify-content: center;
   align-items: center;
-  height: 36px;
+  min-height: 36px;
+  padding: 4px 12px;
   font-size: 12px;
   color: var(--text-secondary);
+  /* 错误文本带 CLI 原文，可能很长且含换行，按内容折行而不是横向溢出。 */
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  text-align: center;
+  box-sizing: border-box;
 }
 
 .hint-row.show {
