@@ -536,13 +536,6 @@ function registerIpc(win) {
     const tag = "stale_fix_acl_" + guid.replace(/[{}]/g, "");
     return runCli(cliPath(), ["stale", "fix-acl", "-d", guid, "--json"], tag);
   });
-  h("read_progress", ({ tag }) => {
-    try {
-      return decodeText(fs.readFileSync(progressPath(tag)));
-    } catch {
-      return "";
-    }
-  });
   // ── 窗口控制（对应 useWindowControls 的四个动作）──
   h("win_minimize", () => win?.minimize());
   h("win_toggle_maximize", () => {
