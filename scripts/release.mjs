@@ -153,17 +153,27 @@ for (const dir of ["win-unpacked.tmp", "win-unpacked"]) {
 function renameStagingDir() {
   const tmp = join(staging, "win-unpacked.tmp");
   const final = join(staging, "win-unpacked");
-  if (!existsSync(tmp) || existsSync(final)) return false;
-  for (let attempt = 1; attempt <= 40; attempt++) {
+  console.log(
+    `  暂存目录状态：tmp=${existsSync(tmp)} final=${existsSync(final)}`,
+  );
+  if (!existsSync(tmp)) {
+    // 没有可改名的暂存结果，下一次打包从干净状态开始。
+    return false;
+  }
+  for (let attempt = 1; attempt <= 60; attempt++) {
     try {
+      if (existsSync(final)) rmSync(final, { recursive: true, force: true });
       renameSync(tmp, final);
       console.log("✓ 补做暂存目录改名");
       return true;
     } catch (e) {
-      if (e.code !== "EBUSY" && e.code !== "EPERM") throw e;
+      if (e.code !== "EBUSY" && e.code !== "EPERM" && e.code !== "ENOTEMPTY") {
+        throw e;
+      }
       syncSleep(500);
     }
   }
+  console.error("✗ 暂存目录持续无法改名");
   return false;
 }
 
