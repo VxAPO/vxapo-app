@@ -18,6 +18,7 @@ import {
   existsSync,
   mkdirSync,
   readFileSync,
+  renameSync,
   rmSync,
   statSync,
 } from "node:fs";
@@ -146,7 +147,41 @@ for (const dir of ["win-unpacked.tmp", "win-unpacked"]) {
   console.log(`✓ 清理暂存目录 dist-electron/${dir}`);
 }
 
-run("npm run electron:build", APP_DIR);
+// electron-builder 把解压结果写进 `win-unpacked.tmp`，完成后改名为 `win-unpacked`。
+// 刚写出的目录正被实时扫描时，这个改名会拿到 EPERM；等一会儿由本脚本补做同样的
+// 改名可以稳定通过，之后重跑打包即可产出安装包。
+function renameStagingDir() {
+  const tmp = join(staging, "win-unpacked.tmp");
+  const final = join(staging, "win-unpacked");
+  if (!existsSync(tmp) || existsSync(final)) return false;
+  for (let attempt = 1; attempt <= 40; attempt++) {
+    try {
+      renameSync(tmp, final);
+      console.log("✓ 补做暂存目录改名");
+      return true;
+    } catch (e) {
+      if (e.code !== "EBUSY" && e.code !== "EPERM") throw e;
+      syncSleep(500);
+    }
+  }
+  return false;
+}
+
+const BUILD_ATTEMPTS = 3;
+for (let attempt = 1; attempt <= BUILD_ATTEMPTS; attempt++) {
+  const r = spawnSync("npm run electron:build", {
+    cwd: APP_DIR,
+    stdio: "inherit",
+    shell: true,
+  });
+  if (r.status === 0) break;
+  if (attempt === BUILD_ATTEMPTS) {
+    console.error(`\n✗ 失败：npm run electron:build（exit ${r.status}），release 中止`);
+    process.exit(r.status ?? 1);
+  }
+  console.error("\n! 打包失败，处理暂存目录后重试");
+  renameStagingDir();
+}
 
 // 前端重建守卫：cmd 的 `if` 会吞掉整行 && 链，条件为假时 tsc/vite 被静默跳过、
 // 会把旧 dist 打进包。dist 必须是本次生成的。
