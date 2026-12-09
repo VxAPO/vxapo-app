@@ -10,6 +10,7 @@ import { fileURLToPath } from "node:url";
 import readline from "node:readline";
 import { writeFileAtomic } from "./atomicWrite.mjs";
 import { buildElevationPs1, buildElevationVbs, decodeText } from "./elevation.mjs";
+import { initialDark, persistTheme, resolveDark, themeBackground } from "./windowTheme.mjs";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const PROGRAM_DATA_ROOT = "C:\\ProgramData\\VxAPO";
@@ -41,6 +42,8 @@ const coded = (code, detail) => `${code}: ${detail}`;
 const deviceDir = (guid) => path.join(PROGRAM_DATA_ROOT, guid);
 const deviceConfigPath = (guid) => path.join(deviceDir(guid), "config.toml");
 const langFilePath = () => path.join(PROGRAM_DATA_ROOT, "lang.txt");
+// 界面主题落在 userData：窗口创建早于页面加载，底色由主进程从这份记录取。
+const themeFilePath = () => path.join(app.getPath("userData"), "theme.txt");
 const progressPath = (tag) => path.join(os.tmpdir(), `vxapo_${tag}.progress`);
 
 let cliPathMemo = null;
@@ -474,8 +477,11 @@ function registerIpc(win) {
     fs.writeFileSync(p, content, "utf8");
   });
   // 窗口底色跟随界面主题：拖拽宽度与启动首帧时漏出的就是这层
-  h("set_theme", ({ dark }) => {
-    win.setBackgroundColor(dark ? "#16181b" : "#f0f3f6");
+  h("set_theme", ({ mode }) => {
+    const dark = resolveDark(mode, systemUsesDarkMode());
+    win.setBackgroundColor(themeBackground(dark));
+    // 落盘给下次启动：窗口创建时由主进程按这份记录取底色。
+    persistTheme(fs, path, themeFilePath(), mode);
     return null;
   });
   h("save_dialog", async (opts = {}) => {
@@ -608,7 +614,11 @@ function registerIpc(win) {
 // 这条边框是「上平滑呈现路径」的载体。
 let mainWindow = null;
 function createWindow() {
-  const dark = systemUsesDarkMode();
+  const dark = initialDark({
+    fs,
+    themePath: themeFilePath(),
+    systemDark: systemUsesDarkMode(),
+  });
   const borderless =
     process.env.ELECTRON_BORDERLESS === "1" ||
     process.argv.includes("--borderless");
@@ -620,7 +630,7 @@ function createWindow() {
     frame: !borderless,
     ...(borderless ? {} : { titleBarStyle: "hidden" }),
     show: false,
-    backgroundColor: dark ? "#16181b" : "#f0f3f6",
+    backgroundColor: themeBackground(dark),
     webPreferences: {
       preload: path.join(__dirname, "preload.cjs"),
       contextIsolation: true,
@@ -643,9 +653,9 @@ function createWindow() {
   });
   mainWindow.webContents.setWindowOpenHandler(() => ({ action: "deny" }));
   mainWindow.webContents.on("did-finish-load", () => {
-    // 内容就绪后再显示，防白屏一闪
+    // 内容就绪后先最大化再显示：窗口按目标尺寸一次呈现，省掉小窗到最大化的过渡。
+    if (!mainWindow.isMaximized()) mainWindow.maximize();
     if (!mainWindow.isVisible()) mainWindow.show();
-    mainWindow.maximize();
   });
   const devUrl = "http://localhost:1420";
   if (!app.isPackaged) {

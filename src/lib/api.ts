@@ -163,9 +163,13 @@ export async function onInstallProgress(
   );
 }
 
-/** 让窗口底色跟随界面主题。 */
-export async function setWindowTheme(dark: boolean): Promise<void> {
-  await invokeOrDefault("set_theme", { dark }, undefined);
+/**
+ * 让窗口底色跟随界面主题，并把主题模式交给主进程落盘。
+ *
+ * 主进程在下次启动创建窗口时直接用这份记录决定底色，窗口呈现早于页面加载。
+ */
+export async function setWindowTheme(mode: "dark" | "light" | "system"): Promise<void> {
+  await invokeOrDefault("set_theme", { mode }, undefined);
 }
 
 /** 读取导入对话框选中的本地文件内容。 */

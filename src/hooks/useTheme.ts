@@ -49,7 +49,7 @@ export function useTheme() {
     if (prevAppliedRef.current === null) {
       root.dataset.theme = themeApplied;
       prevAppliedRef.current = themeApplied;
-      void setWindowTheme(themeApplied === "dark");
+      void setWindowTheme(theme);
       return;
     }
 
@@ -59,7 +59,7 @@ export function useTheme() {
     root.classList.add("theme-transition");
     root.dataset.theme = themeApplied;
     prevAppliedRef.current = themeApplied;
-    void setWindowTheme(themeApplied === "dark");
+    void setWindowTheme(theme);
 
     window.clearTimeout(transitionTimerRef.current);
     transitionTimerRef.current = window.setTimeout(() => {
