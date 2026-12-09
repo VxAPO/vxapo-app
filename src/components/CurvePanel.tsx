@@ -33,10 +33,10 @@ interface CurvePanelProps {
  * 每次重挂载先按 border box 渲染一帧、RO 报回后所有 x 坐标整体重缩放，
  * 表现为坐标轴**细微水平抖动**。
  *
- * 那个 +20 与 `<svg>` 的 CSS 宽度 `calc(100% + 28px)` 有 8px 出入，只影响整体缩放约 1%，与稳定性无关；
- * 要动它得同时改 `logX` 的 40px 边距，别单改一边。
+ * 右侧的 +28 与 `<svg>` 的 CSS 宽度取自同一个值（见 CurvePlot 的 width），横向缩放恒为 1：
+ * 宽度更新滞后一帧时画面整体宽一档，内容不会被拉伸成错位的一帧。
  */
-const widthFor = (contentW: number) => Math.max(660, Math.floor(contentW + 20));
+const widthFor = (contentW: number) => Math.max(1, Math.floor(contentW + 28));
 
 function CurvePanel({
   blocks,
@@ -52,15 +52,13 @@ function CurvePanel({
 }: CurvePanelProps) {
   const [curveW, setCurveW] = useState(() => {
     try {
-      return Math.max(660, Math.floor((window.innerWidth || 800) - 320));
+      return Math.max(1, Math.floor((window.innerWidth || 800) - 320));
     } catch {
-      return 660;
+      return 1;
     }
   });
   const curveRef = useRef<HTMLDivElement | null>(null);
   const fxRef = useRef<HTMLDivElement | null>(null);
-  const rafRef = useRef(0);
-  const latestWRef = useRef(0);
   // 画什么由 App 决定：传进来的 `blocks` 已经是曲线快照里目标声道的那一份（通道模式=选中声道，
   // 关闭选择器=首声道）。这里跳过 channelOn/curveChannel 的二次过滤：快照滞后一档，
   // 与当前声道现算比对会在切声道那一档把整条曲线滤空。
@@ -90,19 +88,15 @@ function CurvePanel({
     if (!el) return;
     const ro = new ResizeObserver((entries) => {
       const w = entries[0]?.contentRect.width;
-      latestWRef.current = w || 0;
-      if (!w || w <= 0 || rafRef.current) return;
-      rafRef.current = requestAnimationFrame(() => {
-        rafRef.current = 0;
-        // 跟随窗口收窄，低于 660px 才进入遮挡；读最新宽度而非回调闭包的旧值
-        const next = widthFor(latestWRef.current);
-        setCurveW((prev) => (prev === next ? prev : next));
-      });
+      if (!w || w <= 0) return;
+      // 回调在布局之后、绘制之前执行，这里同步写 state 让 viewBox 与容器同帧更新。
+      // 转到下一帧再写会让这一帧用旧 viewBox 拉伸新宽度，刻度与曲线整体错位一次。
+      const next = widthFor(w);
+      setCurveW((prev) => (prev === next ? prev : next));
     });
     ro.observe(el);
     return () => {
       ro.disconnect();
-      if (rafRef.current) cancelAnimationFrame(rafRef.current);
     };
   }, []);
 

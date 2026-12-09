@@ -149,7 +149,9 @@ function CurvePlot({
         role="img"
         aria-label={t("freqResponse")}
         style={{
-          width: "calc(100% + 28px)",
+          // 宽度与 viewBox 同值，横向缩放恒为 1：宽度值滞后一帧时画面整体宽一档，
+          // 内容不会被拉伸成错位的一帧。
+          width: `${curveW}px`,
           cursor:
             'url("data:image/svg+xml;utf8,<svg xmlns=\'http://www.w3.org/2000/svg\' width=\'12\' height=\'12\' viewBox=\'0 0 12 12\'><g stroke=\'%23000\' stroke-width=\'1.8\'><path d=\'M6 0v3M6 9v3M0 6h3M9 6h3\'/></g><g stroke=\'%23fff\' stroke-width=\'0.8\'><path d=\'M6 0v3M6 9v3M0 6h3M9 6h3\'/></g></svg>") 6 6, crosshair',
         }}
