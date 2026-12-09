@@ -478,7 +478,10 @@ function registerIpc(win) {
   });
   // 首帧渲染完成后由界面层通知：窗口在内容真正画出后才呈现，加载期不露底色。
   h("app_ready", () => {
-    if (!win.isDestroyed() && !win.isVisible()) win.show();
+    if (win.isDestroyed()) return null;
+    // 最大化与显示同批执行：内容已画出，窗口一次以最终尺寸呈现。
+    if (!win.isMaximized()) win.maximize();
+    if (!win.isVisible()) win.show();
     return null;
   });
   h("set_theme", ({ mode }) => {
@@ -657,13 +660,15 @@ function createWindow() {
     if (!isAppUrl(e.url)) e.preventDefault();
   });
   mainWindow.webContents.setWindowOpenHandler(() => ({ action: "deny" }));
-  // 先按目标尺寸最大化，窗口始终以最终大小呈现；呈现时机交给界面层的 app_ready。
+  // 窗口呈现时机交给界面层的 app_ready。maximize 在隐藏窗口上会一并显示窗口，
+  // 必须与 show 同批执行，否则窗口会在首帧之前露出底色。
   mainWindow.webContents.on("did-finish-load", () => {
-    if (!mainWindow.isMaximized()) mainWindow.maximize();
     // 渲染层未发出 app_ready 时（脚本异常、加载失败）兜底呈现，避免窗口一直隐藏。
     clearTimeout(showFallbackTimer);
     showFallbackTimer = setTimeout(() => {
-      if (!mainWindow.isDestroyed() && !mainWindow.isVisible()) mainWindow.show();
+      if (mainWindow.isDestroyed()) return;
+      if (!mainWindow.isMaximized()) mainWindow.maximize();
+      if (!mainWindow.isVisible()) mainWindow.show();
     }, 3000);
   });
   const devUrl = "http://localhost:1420";
