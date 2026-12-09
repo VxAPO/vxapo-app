@@ -3,6 +3,7 @@ import {
   DARK_BG,
   LIGHT_BG,
   initialDark,
+  nativeThemeSource,
   persistTheme,
   resolveDark,
   readStoredTheme,
@@ -52,6 +53,12 @@ describe("窗口初始底色", () => {
   it("内容无法识别时按无记录处理", () => {
     const fs = makeFs("purple");
     expect(readStoredTheme(fs as never, "theme.txt")).toBe(null);
+  });
+
+  it("窗口非客户区按界面模式绘制", () => {
+    expect(nativeThemeSource("dark")).toBe("dark");
+    expect(nativeThemeSource("light")).toBe("light");
+    expect(nativeThemeSource("system")).toBe("system");
   });
 
   it("界面选定的模式直接决定深浅", () => {

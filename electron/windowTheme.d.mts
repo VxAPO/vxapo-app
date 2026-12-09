@@ -13,6 +13,8 @@ export declare function initialDark(options: {
   systemDark: boolean;
 }): boolean;
 
+export declare function nativeThemeSource(mode: ThemeMode): ThemeMode;
+
 export declare function resolveDark(mode: ThemeMode, systemDark: boolean): boolean;
 
 export declare function themeBackground(dark: boolean): string;

@@ -1,6 +1,6 @@
 // VxAPO Electron 主进程：经 preload 暴露的 window.vxapo 承载全部 IPC 命令。
 // 命令语义、错误码（E_*）、提权脚本、进度文件格式由前端契约与 CLI 契约共同约束。
-import { app, BrowserWindow, dialog, ipcMain, shell } from "electron";
+import { app, BrowserWindow, dialog, ipcMain, nativeTheme, shell } from "electron";
 import { spawn, spawnSync } from "node:child_process";
 import { createReadStream } from "node:fs";
 import fs from "node:fs";
@@ -10,7 +10,14 @@ import { fileURLToPath } from "node:url";
 import readline from "node:readline";
 import { writeFileAtomic } from "./atomicWrite.mjs";
 import { buildElevationPs1, buildElevationVbs, decodeText } from "./elevation.mjs";
-import { initialDark, persistTheme, resolveDark, themeBackground } from "./windowTheme.mjs";
+import {
+  initialDark,
+  nativeThemeSource,
+  persistTheme,
+  readStoredTheme,
+  resolveDark,
+  themeBackground,
+} from "./windowTheme.mjs";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const PROGRAM_DATA_ROOT = "C:\\ProgramData\\VxAPO";
@@ -485,6 +492,8 @@ function registerIpc(win) {
     return null;
   });
   h("set_theme", ({ mode }) => {
+    // 系统边框由 DWM 按这里绘制，跟随界面主题后边色与界面一致。
+    nativeTheme.themeSource = nativeThemeSource(mode);
     const dark = resolveDark(mode, systemUsesDarkMode());
     win.setBackgroundColor(themeBackground(dark));
     // 落盘给下次启动：窗口创建时由主进程按这份记录取底色。
@@ -622,6 +631,9 @@ function registerIpc(win) {
 let mainWindow = null;
 let showFallbackTimer = null;
 function createWindow() {
+  const storedMode = readStoredTheme(fs, themeFilePath());
+  // 系统边框按这里绘制，创建窗口之前就定好，边与窗口同时出现。
+  nativeTheme.themeSource = nativeThemeSource(storedMode ?? "system");
   const dark = initialDark({
     fs,
     themePath: themeFilePath(),

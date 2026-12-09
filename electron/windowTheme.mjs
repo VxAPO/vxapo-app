@@ -38,6 +38,16 @@ export function initialDark({ fs, themePath, systemDark }) {
 }
 
 /**
+ * 窗口非客户区的绘制主题。
+ *
+ * 系统边框由 DWM 按 `nativeTheme.themeSource` 绘制，不取窗口底色；
+ * 它不跟随界面主题时，深色界面会在这条边上露出一圈浅色。
+ */
+export function nativeThemeSource(mode) {
+  return mode;
+}
+
+/**
  * 把界面上的主题模式换算成窗口深色与否。
  *
  * `system` 由主进程读系统设置后传入，界面层的浅深判定与窗口底色始终一致。
