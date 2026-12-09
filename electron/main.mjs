@@ -476,7 +476,11 @@ function registerIpc(win) {
     const content = fs.readFileSync(deviceConfigPath(guid), "utf8");
     fs.writeFileSync(p, content, "utf8");
   });
-  // 窗口底色跟随界面主题：拖拽宽度与启动首帧时漏出的就是这层
+  // 首帧渲染完成后由界面层通知：窗口在内容真正画出后才呈现，加载期不露底色。
+  h("app_ready", () => {
+    if (!win.isDestroyed() && !win.isVisible()) win.show();
+    return null;
+  });
   h("set_theme", ({ mode }) => {
     const dark = resolveDark(mode, systemUsesDarkMode());
     win.setBackgroundColor(themeBackground(dark));
@@ -613,6 +617,7 @@ function registerIpc(win) {
 // --borderless 仅作对照实验保留。带框路径自带约 1px 系统细边框，
 // 这条边框是「上平滑呈现路径」的载体。
 let mainWindow = null;
+let showFallbackTimer = null;
 function createWindow() {
   const dark = initialDark({
     fs,
@@ -652,10 +657,14 @@ function createWindow() {
     if (!isAppUrl(e.url)) e.preventDefault();
   });
   mainWindow.webContents.setWindowOpenHandler(() => ({ action: "deny" }));
+  // 先按目标尺寸最大化，窗口始终以最终大小呈现；呈现时机交给界面层的 app_ready。
   mainWindow.webContents.on("did-finish-load", () => {
-    // 内容就绪后先最大化再显示：窗口按目标尺寸一次呈现，省掉小窗到最大化的过渡。
     if (!mainWindow.isMaximized()) mainWindow.maximize();
-    if (!mainWindow.isVisible()) mainWindow.show();
+    // 渲染层未发出 app_ready 时（脚本异常、加载失败）兜底呈现，避免窗口一直隐藏。
+    clearTimeout(showFallbackTimer);
+    showFallbackTimer = setTimeout(() => {
+      if (!mainWindow.isDestroyed() && !mainWindow.isVisible()) mainWindow.show();
+    }, 3000);
   });
   const devUrl = "http://localhost:1420";
   if (!app.isPackaged) {

@@ -164,6 +164,15 @@ export async function onInstallProgress(
 }
 
 /**
+ * 通知主进程界面已画出首帧，窗口据此呈现。
+ *
+ * 窗口以 show:false 创建，等这一帧渲染完成再显示，加载期不会露出窗口底色。
+ */
+export async function notifyAppReady(): Promise<void> {
+  await invokeOrDefault("app_ready", undefined, undefined);
+}
+
+/**
  * 让窗口底色跟随界面主题，并把主题模式交给主进程落盘。
  *
  * 主进程在下次启动创建窗口时直接用这份记录决定底色，窗口呈现早于页面加载。

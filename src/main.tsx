@@ -2,7 +2,7 @@ import React from "react";
 import ReactDOM from "react-dom/client";
 import App from "./App";
 import { I18nProvider } from "./lib/i18n";
-import { readLang } from "./lib/api";
+import { notifyAppReady, readLang } from "./lib/api";
 import { installDragDropGuard } from "./lib/dragDropGuard";
 import { setLang } from "./lib/i18n/core";
 
@@ -25,6 +25,12 @@ async function bootstrap() {
       </I18nProvider>
     </React.StrictMode>,
   );
+  // 首帧绘制完成后再让窗口出现：此前的窗口底色不会被人看到。
+  requestAnimationFrame(() => {
+    requestAnimationFrame(() => {
+      void notifyAppReady();
+    });
+  });
 }
 
 void bootstrap();
