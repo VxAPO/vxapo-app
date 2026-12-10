@@ -37,6 +37,22 @@ import { ensureCanvas } from "./canvasPool";
 import { collectCards, refreshCardNodes } from "./targets";
 
 /**
+ * 染色画布的取景上界。
+ *
+ * 内容区外侧是一圈窗口底色留边，由 CSS 绘制。染色画布是 screen 混合层，
+ * 压到这圈留边上会把它提亮；画布右缘按视口宽取值时，拖拽改宽会让它在这条
+ * 留边上逐帧进出。止于内容区边缘，留边就始终是纯底色。
+ */
+function tintBound(): { right: number; bottom: number } {
+  const content = document.querySelector<HTMLElement>(".content");
+  const rect = content?.getBoundingClientRect();
+  return {
+    right: Math.min(window.innerWidth, rect ? rect.right : window.innerWidth),
+    bottom: Math.min(window.innerHeight, rect ? rect.bottom : window.innerHeight),
+  };
+}
+
+/**
  * 目标当前的可见度（0..1）。染色画布是独立图层，不随 DOM 的淡入淡出变化，
  * 绘制时必须按它缩放透明度，否则会出现「页面/工具栏在淡出、染色纹丝不动，
  * 等 DOM 消失那一刻硬消失」。
@@ -306,8 +322,9 @@ export function paintLayerPair(
     ST.stats.layerSkips += 1;
     return;
   }
-  const vw = window.innerWidth;
-  const vh = window.innerHeight;
+  const bound = tintBound();
+  const vw = bound.right;
+  const vh = bound.bottom;
   const ox = next ? Math.max(0, Math.floor(next.x)) : 0;
   const oy = next ? Math.max(0, Math.floor(next.y)) : 0;
   const ow = next
@@ -366,8 +383,8 @@ export function paintLayerPair(
       const clipped = visibleRectOf(el, 32);
       const pl = Math.max(0, r.left - 32);
       const pt = Math.max(0, r.top - 32);
-      const prr = Math.min(window.innerWidth, r.right + 32);
-      const pb = Math.min(window.innerHeight, r.bottom + 32);
+      const prr = Math.min(vw, r.right + 32);
+      const pb = Math.min(vh, r.bottom + 32);
       const vis =
         clipped.w >= 0.5 && clipped.h >= 0.5
           ? clipped
@@ -650,7 +667,36 @@ export function onScroll(): void {
   schedule("full");
 }
 
+/**
+ * 视口变化时先把两对画布的盒子撑到新的取景上界，再排绘制。
+ *
+ * 盒子由绘制路径按脏区计算写入；窗口放大时那块脏区要等下一次 paint 才更新，
+ * 期间画布边缘落在旧位置。画布是 screen 混合层，边缘扫过留边就是可见的抖动。
+ * 盒子先跟到新上界，绘制随后填内容。
+ */
+function pinLayerBox(): void {
+  const bound = tintBound();
+  const pairs = [
+    [ST.canvas, ST.shadeCanvas],
+    [ST.toolCanvas, ST.toolShadeCanvas],
+  ];
+  for (const [c, sc] of pairs) {
+    if (!c || !sc) continue;
+    const w = Math.max(1, Math.round(bound.right - parseFloat(c.style.left || "0")));
+    const h = Math.max(1, Math.round(bound.bottom - parseFloat(c.style.top || "0")));
+    if (c.style.width !== `${w}px`) {
+      c.style.width = `${w}px`;
+      sc.style.width = `${w}px`;
+    }
+    if (c.style.height !== `${h}px`) {
+      c.style.height = `${h}px`;
+      sc.style.height = `${h}px`;
+    }
+  }
+}
+
 export function onResize(): void {
+  pinLayerBox();
   schedule("full");
 }
 
