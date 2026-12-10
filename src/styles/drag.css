@@ -50,7 +50,6 @@
   align-items: center;
   justify-content: flex-start;
   gap: 8px;
-  padding-right: 24px;
   position: relative;
 }
 
@@ -64,16 +63,21 @@
   line-height: 1;
 }
 
-.effect-card .close-x {
-  position: absolute;
-  top: 50%;
-  right: 0;
-  transform: translateY(-50%);
+.effect-card .effect-head .close-x {
+  position: static;
+  flex: none;
+  transform: none;
 }
 
 .effect-name {
   font-size: 14px;
   font-weight: 700;
+  /* 与语义视图的段名同口径：卡片收窄时由名字让位，参数行保持在卡内。 */
+  flex: 0 1 auto;
+  min-inline-size: 3.5em;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
 }
 
 :root[data-lang="en"] .effect-name {

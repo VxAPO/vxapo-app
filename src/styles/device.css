@@ -247,7 +247,6 @@
   align-items: center;
   gap: 10px;
   margin-bottom: 12px;
-  padding-right: 24px;
   position: relative;
 }
 
@@ -269,6 +268,15 @@
 .g-name {
   font-size: 14px;
   font-weight: 600;
+  /* 名字在头部是唯一可收缩的元素：卡片收窄时由它让位，频率输入框与关闭按钮
+     才能留在卡内。中英文的断行单位不同，锁成单行后两侧高度一致。 */
+  flex: 0 1 auto;
+  /* 卡片极窄时名字保留一个可读下限，超出部分交给省略号；
+     `grow` 与频率输入框各有自己的最小宽，三者共同挤压到卡宽为止。 */
+  min-inline-size: 3.5em;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
 }
 
 :root[data-lang="en"] .g-name {
@@ -454,17 +462,16 @@
   align-items: center;
   gap: 8px;
   margin-bottom: 8px;
-  padding-right: 22px;
   position: relative;
 }
 
-/* 效果卡同款：close-x 放进 header flex 尾部，绝对居中居右 */
-.group-card .close-x,
-.band-card .close-x {
-  position: absolute;
-  top: 50%;
-  right: 0;
-  transform: translateY(-50%);
+/* 关闭按钮在头部的 flex 流里，与名字、频率输入框共用一行：布局自己避让，
+   窄卡时输入框压在按钮上的情形由抢占顺序排除。 */
+.group-card .group-head .close-x,
+.band-card .b-head .close-x {
+  position: static;
+  flex: none;
+  transform: none;
 }
 
 .b-type {
