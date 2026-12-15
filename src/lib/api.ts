@@ -244,10 +244,27 @@ export function friendlyError(e: unknown): string {
   return msg;
 }
 
-/** 轮询/刷新时避免无变化数据触发整树重渲染 */
+/** 键序无关的稳定序列化：对象键排序后展开，数组保持原序。 */
+function stableStringify(value: unknown): string {
+  if (Array.isArray(value)) return "[" + value.map(stableStringify).join(",") + "]";
+  if (value && typeof value === "object") {
+    const obj = value as Record<string, unknown>;
+    return (
+      "{" +
+      Object.keys(obj)
+        .sort()
+        .map((k) => JSON.stringify(k) + ":" + stableStringify(obj[k]))
+        .join(",") +
+      "}"
+    );
+  }
+  return JSON.stringify(value) ?? "null";
+}
+
+/** 轮询/刷新时避免无变化数据触发整树重渲染（字段顺序不同不影响相等判定） */
 export function deviceListsEqual(a: Device[], b: Device[]): boolean {
   return (
     a.length === b.length &&
-    a.every((d, i) => JSON.stringify(d) === JSON.stringify(b[i]))
+    a.every((d, i) => stableStringify(d) === stableStringify(b[i]))
   );
 }

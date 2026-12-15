@@ -1,6 +1,7 @@
 // api.ts 错误文案与列表比较测试。
 import { describe, expect, it } from "vitest";
-import { friendlyError } from "./api";
+import { deviceListsEqual, friendlyError } from "./api";
+import type { Device } from "./model";
 import { setLang } from "./i18n/core";
 
 describe("friendlyError", () => {
@@ -39,5 +40,53 @@ describe("friendlyError", () => {
 
   it("未知文本原样透传", () => {
     expect(friendlyError("CLI 自己写的错误")).toBe("CLI 自己写的错误");
+  });
+});
+
+function dev(over: Record<string, unknown> = {}): Device {
+  return {
+    index: 0,
+    name: "Dev",
+    guid: "{11111111-1111-1111-1111-111111111111}",
+    device_id: "",
+    connection: "",
+    installed_version: "1",
+    install_mode: "",
+    slots: { LFX: null, GFX: null, SFX: null, MFX: null, EFX: null },
+    sample_rate: null,
+    channels: null,
+    bit_depth: null,
+    kind: "playback",
+    volume: null,
+    ...over,
+  } as Device;
+}
+
+describe("deviceListsEqual", () => {
+  it("键顺序不同但值相同的设备列表视为相等", () => {
+    const a = [dev()];
+    const b = [
+      {
+        volume: null,
+        kind: "playback",
+        bit_depth: null,
+        channels: null,
+        sample_rate: null,
+        slots: { EFX: null, MFX: null, SFX: null, GFX: null, LFX: null },
+        install_mode: "",
+        installed_version: "1",
+        connection: "",
+        device_id: "",
+        guid: "{11111111-1111-1111-1111-111111111111}",
+        name: "Dev",
+        index: 0,
+      },
+    ] as Device[];
+    expect(deviceListsEqual(a, b)).toBe(true);
+  });
+
+  it("值不同或长度不同时不相等", () => {
+    expect(deviceListsEqual([dev()], [dev({ name: "Other" })])).toBe(false);
+    expect(deviceListsEqual([dev()], [])).toBe(false);
   });
 });
