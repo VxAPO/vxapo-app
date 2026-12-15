@@ -86,7 +86,20 @@ export function useConfig(
     return () => useConfigStore.getState().cancelSave();
   }, [blocks, effects, tuningMap, selectedGuid, loaded, channelCtx.mode, channelCtx.first]);
 
-  useEffect(() => () => useConfigStore.getState().cancelSave(), []);
+  // 切设备与卸载时立即写出未落盘的编辑：cleanup 先于本轮 setInputs 执行，
+  // store 里仍是旧设备的数据；定时器被清掉后新设备的加载会覆盖 store。
+  useEffect(
+    () => () => {
+      useConfigStore.getState().flushSave();
+    },
+    [selectedGuid],
+  );
+  useEffect(
+    () => () => {
+      useConfigStore.getState().flushSave();
+    },
+    [],
+  );
 
   const writableBlocks = useMemo(
     () =>

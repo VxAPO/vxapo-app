@@ -93,6 +93,7 @@ function resetStore(): void {
     aclRepairRef: { current: new Set<string>() },
     configRevisionRef: { current: null },
     saveTimer: { id: undefined },
+    saveSeq: { current: 0 },
     loadSeq: 0,
     tuningSeq: 0,
   });
@@ -723,6 +724,94 @@ describe("scheduleSave", () => {
     } finally {
       vi.useRealTimers();
     }
+  });
+
+  it("flushSave 立即写出未落盘编辑（去抖定时器被切设备清理前调用）", async () => {
+    vi.useFakeTimers();
+    try {
+      vi.mocked(api.writeConfig).mockResolvedValue();
+      useConfigStore.setState({ blocks: [block({ id: "a", bands: [band(500, 4)] })], loaded: true });
+      setInputs({ selectedGuid: "A" });
+      useConfigStore.getState().markDirty();
+      useConfigStore.getState().scheduleSave();
+      // 切设备：先 flush 再切输入（useConfig 的 cleanup 顺序）
+      useConfigStore.getState().flushSave();
+      setInputs({ selectedGuid: "B" });
+      useConfigStore.getState().cancelSave();
+      await vi.advanceTimersByTimeAsync(500);
+      expect(api.writeConfig).toHaveBeenCalledTimes(1);
+      const [guid, content] = vi.mocked(api.writeConfig).mock.calls[0];
+      expect(guid).toBe("A");
+      expect(content).toEqual(expect.stringContaining("fc = 500"));
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("旧设备的在途保存完成后不清掉新设备编辑的脏标记", async () => {
+    vi.useFakeTimers();
+    try {
+      let resolveA!: () => void;
+      vi.mocked(api.writeConfig).mockImplementation((guid: string) =>
+        guid === "A" ? new Promise<void>((r) => (resolveA = r)) : Promise.resolve(),
+      );
+      useConfigStore.setState({ blocks: [block({ id: "a", bands: [band(500, 4)] })], loaded: true });
+      setInputs({ selectedGuid: "A" });
+      useConfigStore.getState().markDirty();
+      useConfigStore.getState().flushSave();
+      expect(api.writeConfig).toHaveBeenCalledTimes(1);
+
+      // 切到 B 并编辑 B
+      setInputs({ selectedGuid: "B" });
+      useConfigStore.setState({ blocks: [block({ id: "b", bands: [band(800, 2)] })], loaded: true });
+      useConfigStore.getState().markDirty();
+      useConfigStore.getState().scheduleSave();
+
+      // A 的保存此刻完成：B 的 dirty 必须保持为真
+      resolveA();
+      await Promise.resolve();
+      await Promise.resolve();
+      expect(useConfigStore.getState().dirtyRef.current).toBe(true);
+
+      await vi.advanceTimersByTimeAsync(300);
+      expect(api.writeConfig).toHaveBeenCalledTimes(2);
+      const [guid, content] = vi.mocked(api.writeConfig).mock.calls[1];
+      expect(guid).toBe("B");
+      expect(content).toEqual(expect.stringContaining("fc = 800"));
+      expect(useConfigStore.getState().dirtyRef.current).toBe(false);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+});
+
+describe("poll 与保存竞态", () => {
+  it("轮询发起后保存成功，迟到的旧文本不覆盖刚保存的编辑", async () => {
+    vi.mocked(api.writeConfig).mockResolvedValue();
+    useConfigStore.setState({ blocks: [block({ id: "a", bands: [band(100, 3)] })], loaded: true });
+    setInputs({ selectedGuid: "A" });
+    let resolvePoll!: (v: { revision: string; text: string | null }) => void;
+    vi.mocked(api.readConfigChecked).mockReturnValueOnce(
+      new Promise((r) => (resolvePoll = r)),
+    );
+    useConfigStore.getState().poll();
+
+    // 轮询在途时编辑并保存（写盘完成，dirty 清 false）
+    useConfigStore.setState({ blocks: [block({ id: "a", bands: [band(500, 6)] })] });
+    useConfigStore.getState().markDirty();
+    useConfigStore.getState().flushSave();
+    await vi.waitFor(() => {
+      expect(api.writeConfig).toHaveBeenCalledTimes(1);
+      expect(useConfigStore.getState().dirtyRef.current).toBe(false);
+    });
+
+    // 旧轮询返回保存前的文本（fc=100）
+    resolvePoll({ revision: "old-rev", text: cfgText(100) });
+    await Promise.resolve();
+    await Promise.resolve();
+    const s = useConfigStore.getState();
+    expect(s.blocks[0].bands[0].fc).toBe(500);
+    expect(s.configRevisionRef.current).toBeNull();
   });
 });
 

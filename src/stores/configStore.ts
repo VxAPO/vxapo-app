@@ -100,6 +100,9 @@ interface ConfigStore {
   aclRepairRef: { current: Set<string> };
   configRevisionRef: { current: string | null };
   saveTimer: { id: number | undefined };
+  /** 编辑/保存序号：markDirty 与每次写盘开始各递增一次。写盘完成时序号未再变化
+   *  才清脏；轮询响应按发起时的序号比对，不一致即丢弃，避免旧文本覆盖刚保存的编辑。 */
+  saveSeq: { current: number };
   /** 请求序号：切设备/重载时作废旧请求（等价原 effect 的 alive 标记）。 */
   loadSeq: number;
   tuningSeq: number;
@@ -114,6 +117,8 @@ interface ConfigStore {
   poll(): void;
   scheduleSave(): void;
   cancelSave(): void;
+  /** 立即落盘当前设备的未保存编辑（同步触发写盘，去抖定时器的到期动作共用）。 */
+  flushSave(): void;
   ensureIds(): void;
   initDeviceTuning(): void;
   forceReload(): void;
@@ -174,6 +179,7 @@ export const useConfigStore = create<ConfigStore>((set, get) => ({
   aclRepairRef: { current: new Set<string>() },
   configRevisionRef: { current: null },
   saveTimer: { id: undefined },
+  saveSeq: { current: 0 },
   loadSeq: 0,
   tuningSeq: 0,
 
@@ -273,13 +279,16 @@ export const useConfigStore = create<ConfigStore>((set, get) => ({
 
   // 监控 config 目录热更新：外部/驱动改写 config.toml 时自动刷新 UI（编辑中跳过，避免覆盖手头改动）
   poll() {
-    const { inputs, dirtyRef, configRevisionRef } = get();
+    const { inputs, dirtyRef, configRevisionRef, saveSeq } = get();
     const guid = inputs.selectedGuid;
     if (!guid || dirtyRef.current || numberInputFocused()) return;
+    const seq = saveSeq.current;
     const first = inputs.channelCtx.first;
     readConfigChecked(guid, configRevisionRef.current)
       .then((res) => {
         if (!res) return;
+        // 发起后又有编辑或保存成功：这份文本可能早于当前编辑，丢弃并等下一轮
+        if (saveSeq.current !== seq) return;
         configRevisionRef.current = res.revision;
         // 内容未变：后端已短路，不回传文本，前端省去解析
         // 数字输入框聚焦时同样不回读：写盘夹取后磁盘值可能 ≠ 输入中的临时值
@@ -320,18 +329,7 @@ export const useConfigStore = create<ConfigStore>((set, get) => ({
     if (!guid || !loaded || !dirtyRef.current) return;
     window.clearTimeout(saveTimer.id);
     saveTimer.id = window.setTimeout(() => {
-      const s = get();
-      if (!s.inputs.selectedGuid || !s.dirtyRef.current) return;
-      const effective = s.tuningMap[guid] ?? true;
-      const content =
-        buildToml(s.blocks, effective, s.effects, s.inputs.channelCtx) +
-        s.tailRef.current;
-      void s
-        .writeConfigSafe(guid, content)
-        .then(() => {
-          get().dirtyRef.current = false;
-        })
-        .catch((e: unknown) => get().errorSink?.(friendlyError(e)));
+      get().flushSave();
     }, 300);
   },
 
@@ -339,6 +337,27 @@ export const useConfigStore = create<ConfigStore>((set, get) => ({
     const { saveTimer } = get();
     window.clearTimeout(saveTimer.id);
     saveTimer.id = undefined;
+  },
+
+  flushSave() {
+    const s = get();
+    const guid = s.inputs.selectedGuid;
+    if (!guid || !s.dirtyRef.current) return;
+    window.clearTimeout(s.saveTimer.id);
+    s.saveTimer.id = undefined;
+    const seq = ++s.saveSeq.current;
+    const effective = s.tuningMap[guid] ?? true;
+    const content =
+      buildToml(s.blocks, effective, s.effects, s.inputs.channelCtx) +
+      s.tailRef.current;
+    void s
+      .writeConfigSafe(guid, content)
+      .then(() => {
+        const cur = get();
+        if (cur.saveSeq.current === seq) cur.dirtyRef.current = false;
+        cur.configRevisionRef.current = null;
+      })
+      .catch((e: unknown) => get().errorSink?.(friendlyError(e)));
   },
 
   // 兜底：任何 blocks 变化后给缺失稳定 id 的块补 id（拖拽依赖稳定键）
@@ -389,6 +408,7 @@ export const useConfigStore = create<ConfigStore>((set, get) => ({
   },
 
   markDirty() {
+    get().saveSeq.current += 1;
     get().dirtyRef.current = true;
   },
 
