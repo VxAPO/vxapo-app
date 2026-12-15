@@ -46,10 +46,21 @@ git config core.hooksPath .githooks
 ## 4. 质量基线
 
 ```sh
-npm test                       # vitest，全绿
-npx tsc --noEmit               # 类型检查
+npm test                       # vitest：42 个测试文件 / 383 passed
+npx tsc --noEmit               # 类型检查，退出码 0
 node scripts/check-comments.mjs .   # 注释纪律
 ```
+
+交互 hook 测试在 `src/hooks/*.test.tsx`（jsdom + 假定时器/假 rAF 时钟），覆盖
+`useDragSort` / `useMarqueeSelection` / `useCurveHover` / `usePresetActions` 及
+`useTheme` / `useGlassRing` / `useViewAnimation` 的状态机、事件时序与 DOM class/内联样式写入；
+矩形与尺寸来自夹具，不验证真实浏览器布局、CSS 视觉效果或像素渲染。
+
+模块边界：`src/lib/effects.ts` 与 `src/lib/toml.ts` 是 barrel，子模块分别在
+`src/lib/effects/{defs,params,semantic}.ts` 与 `src/lib/toml/{parse,serialize,spec}.ts`。
+新增实现放子模块并由 barrel 再导出，调用方保持从 `lib/effects` / `lib/toml` 引入。
+`npm run check:protocol` 校验 `src/lib/generated` 与 `vxapo-cli/protocol` 生成结果一致
+（11 个文件）。
 
 构建与打包：
 

@@ -165,6 +165,15 @@ VxAPO App 是 VxAPO 的桌面调音端，技术栈为 Electron 44 与 React 19�
 | `MarqueeBox` | 框选框 |
 | `PresetView` / `AdvancedView` | 两个主视图。除动画、选中与拖拽类 props 外，**设备页数据也走 props**（`blocks` / `effects` / `channelOn` / `activeChannel` / `channelNames`，由 `ViewStage` 透传）；只有动作直连 `configStore`。数据不能自行订阅：设备页退场动画演的是上一轮的旧元素实例，实时订阅会让它在淡出途中就渲染成新设备的内容 |
 
+lib 子模块（`src/lib/`）的拆分如下。
+
+| 入口 barrel | 子模块 | 职责 |
+|---|---|---|
+| `lib/effects.ts` | `effects/defs.ts` / `effects/params.ts` / `effects/semantic.ts` | 效果器定义、参数范围与默认值/换算（`UI_PARAM_RANGES`、`defaultEffectParams`、`effectParams`、`effectsEqual`、`fromDriverParam`、`toDriverParam`）、语义强度（`applySemanticStrength`、`semanticStrength`）；barrel 统一再导出，调用方仍从 `lib/effects` 引入 |
+| `lib/toml.ts` | `toml/parse.ts` / `toml/serialize.ts` / `toml/spec.ts` | 解析（`parseConfig`、`parseConfigWithTail`、`countBands`、`cloneBand`）、序列化（`buildToml`、`ChannelCtx`）与 TOML 规格常量；barrel 统一再导出，调用方仍从 `lib/toml` 引入 |
+| `lib/edgetint/` | `geometry.ts` 等 | 颜色、亮度、环形描边纯函数 |
+| `lib/generated/` | 由 `vxapo-protocol` 契约生成的 TS 类型 | 只读，不改手写 |
+
 另外两条结构性事实：
 
 - **参数单一来源**：`lib/effects.generated.ts` 由 driver 参数表生成（见 §8）。
@@ -204,6 +213,16 @@ npm run sync:driver-schema     # 用 driver 参数表重新生成 src/lib/effect
 npm run check:protocol         # 校验 src/lib/generated 与 vxapo-cli/protocol 生成结果一致
 ```
 
+测试基线：`npm test` 为 **42 个测试文件 / 383 passed**；`npx tsc --noEmit` 退出码 0。
+交互 hook 测试覆盖（`src/hooks/*.test.tsx`，均为 jsdom 环境 + 假定时器/假 rAF 时钟）：
+
+- `useDragSort`（8）：4 px 移动阈值、悬浮层合帧与边界夹取、槽位进入消抖后的布局让位、松手只提交已生效槽位、Escape / `pointercancel` 取消、卸载清理监听与定时器。
+- `useMarqueeSelection`（12）：指针启动与内容坐标换算、实时框选合帧与节流提交、抬手最终结算、点空白清空选中、工具栏目标对齐、删除/复制选中卡片（含 31 段容量提示）、卸载清理。
+- `useCurveHover`（11）：指针合帧采样、曲线采样频率与纵坐标夹取、悬浮卡避让与左右夹取、退场保留与重新进入取消退场、卸载取消未决帧与定时器。
+- `usePresetActions`（3）：连续保存的 id 唯一性、`localStorage` 写满时提示且不崩溃、删除预设同时清掉组配色映射。
+- 其余 hook 测试：`useTheme`（3）、`useGlassRing`（2）、`useViewAnimation`（9）。
+
+这些用例验证 hook 的状态机、事件时序与 DOM class/内联样式写入，**不验证真实浏览器布局、CSS 视觉效果或像素渲染**；矩形与尺寸由夹具给出的假值提供，真实排版与视觉走手工/截图验证。
 主进程入口是 `electron/main.mjs`，preload 为 `electron/preload.cjs`。IPC 处理器在
 `electron/ipc.mjs`（入口校验 GUID 形状、导出路径白名单与对话框参数类型），CLI 子进程超时与
 进程树终止在 `electron/cliRunner.mjs`，提权脚本拼装在 `electron/elevation.mjs`。窗口以不可见方式创建，
@@ -428,6 +447,15 @@ Components subscribe as needed, and `App.tsx` only orchestrates and drives view 
 | `MarqueeBox` | Marquee rectangle |
 | `PresetView` / `AdvancedView` | The two main views. Beyond animation, selection and drag props, they also receive the page data (`blocks`, `effects`, `channelOn`, `activeChannel`, `channelNames`) through props from `ViewStage`; only the actions bind to `configStore` directly. Data must not subscribe to the store: the device-page exit animation replays the previous element instance, and a live subscription would repaint it with the new device's content mid-fade |
 
+lib submodules (`src/lib/`) are split as follows.
+
+| Entry barrel | Submodules | Responsibility |
+|---|---|---|
+| `lib/effects.ts` | `effects/defs.ts` / `effects/params.ts` / `effects/semantic.ts` | Effect definitions, parameter ranges and defaults/conversions (`UI_PARAM_RANGES`, `defaultEffectParams`, `effectParams`, `effectsEqual`, `fromDriverParam`, `toDriverParam`), semantic strength (`applySemanticStrength`, `semanticStrength`). The barrel re-exports them; callers keep importing from `lib/effects` |
+| `lib/toml.ts` | `toml/parse.ts` / `toml/serialize.ts` / `toml/spec.ts` | Parsing (`parseConfig`, `parseConfigWithTail`, `countBands`, `cloneBand`), serialization (`buildToml`, `ChannelCtx`) and TOML spec constants. The barrel re-exports them; callers keep importing from `lib/toml` |
+| `lib/edgetint/` | `geometry.ts` and others | Pure helpers for color, luminance and ring strokes |
+| `lib/generated/` | TS types generated from the `vxapo-protocol` contract | Read-only, not hand-edited |
+
 Two more structural facts:
 
 - **Single parameter source**: `lib/effects.generated.ts` comes from the driver parameter
@@ -471,6 +499,16 @@ npm run sync:driver-schema     # regenerate src/lib/effects.generated.ts from th
 npm run check:protocol         # verify src/lib/generated matches the vxapo-cli/protocol generation
 ```
 
+Test baseline: `npm test` is **42 test files / 383 passed**; `npx tsc --noEmit` exits 0.
+Interactive hook tests (`src/hooks/*.test.tsx`, jsdom environment with fake timers / fake rAF clocks):
+
+- `useDragSort` (8): 4 px move threshold, hover-layer frame coalescing and boundary clamping, layout yield after slot-enter debounce, commit of only the effective slot on release, Escape / `pointercancel` cancellation, listener and timer cleanup on unmount.
+- `useMarqueeSelection` (12): pointer start and content-coordinate conversion, live marquee frame coalescing and throttled commits, final settle on release, clearing the selection on blank click, toolbar target alignment, deleting/copying selected cards (including the 31-band capacity notice), unmount cleanup.
+- `useCurveHover` (11): coalesced pointer sampling, curve sample frequency and y clamping, hover-card avoidance and horizontal clamping, leave-transition retention and re-entry cancellation, cancelling pending frames and timers on unmount.
+- `usePresetActions` (3): unique ids across consecutive saves, user notice without a crash when `localStorage` is full, removing a preset also removes its group color mapping.
+- Other hook tests: `useTheme` (3), `useGlassRing` (2), `useViewAnimation` (9).
+
+These cases verify hook state machines, event timing and DOM class/inline-style writes. They **do not verify real browser layout, CSS visuals or pixel rendering**; rectangles and sizes come from fixture values. Real layout and visuals are checked manually or through screenshots.
 The main process entry is `electron/main.mjs`, with `electron/preload.cjs` as the preload. IPC
 handlers live in `electron/ipc.mjs` (GUID shape, export-path allowlist and dialog option types are
 validated at the boundary), CLI child-process timeouts and process-tree termination live in
