@@ -1,11 +1,14 @@
 import { readFileSync, writeFileSync } from "node:fs";
-import { dirname, join } from "node:path";
+import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { Resvg } from "@resvg/resvg-js";
 import sharp from "sharp";
 
-const src = "D:/APO_Project/VxAPO/VxAPO_icon_v4.svg";
-const outDir = join(dirname(fileURLToPath(import.meta.url)), "..", "icons");
+// 图标源相对 app 仓定位到工作区根；换机器/目录或单独 clone 时用 VXAPO_ICON_SRC 覆盖。
+const here = dirname(fileURLToPath(import.meta.url));
+const src =
+  process.env.VXAPO_ICON_SRC ?? resolve(here, "..", "..", "VXAPO_icon_v4.svg");
+const outDir = join(here, "..", "icons");
 const svg = readFileSync(src, "utf8");
 // 图标用途去掉投影滤镜：小尺寸下高斯模糊会糊成一团
 const cleanSvg = svg.replace(/ filter="url\(#filter0_d_72_34\)"/g, "");

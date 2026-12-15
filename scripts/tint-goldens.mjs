@@ -1,8 +1,10 @@
 // 视觉金样：固定场景截图集（语义对照的裁判）
-const CDP = "http://127.0.0.1:9226";
+const CDP = `http://127.0.0.1:${process.env.ELECTRON_CDP_PORT ?? "9226"}`;
 const fs = await import("node:fs");
+const path = await import("node:path");
+const { fileURLToPath } = await import("node:url");
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
-const OUT = "D:/APO_Project/VxAPO/vxapo-app/scripts/goldens";
+const OUT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "goldens");
 fs.mkdirSync(OUT, { recursive: true });
 const targets = await (await fetch(`${CDP}/json/list`)).json();
 const page = targets.find((t) => t.type === "page");
