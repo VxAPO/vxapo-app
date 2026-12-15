@@ -1,7 +1,7 @@
 // 启动自动修复（旧 GUID 迁移）的候选筛选与失败分类。
 //
 // 回归点：GUID 迁移是**按设备**各自触发的，一次 Windows 更新可能同时让多台设备
-// 换 GUID。旧实现「任一失败即 break」会让第一台的失败吞掉后面所有设备，
+// 换 GUID。「任一失败即 break」会让第一台的失败吞掉后面所有设备，
 // 现象就是「只有一台被迁移」。
 import { describe, expect, it } from "vitest";
 import { isElevationFailure, pickAutoRepairTargets } from "./staleAuto";

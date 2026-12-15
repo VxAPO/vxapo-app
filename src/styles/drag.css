@@ -269,7 +269,7 @@
     transparent);
   --glass-shadow: 0 6px 16px -6px rgba(15, 23, 42, 0.16);
   --glass-blur: 12px;
-  position: relative; /* 由外层 .fx-toolbar 定位（染色环采样不能挂在自身 backdrop-filter 下） */
+  position: relative; /* 由外层 .fx-toolbar 定位（染色环采样挂在自身 backdrop-filter 下会读到错误底图） */
   width: max-content;
   display: flex;
   flex-direction: column;
@@ -453,4 +453,3 @@
       0 6px 16px -6px rgba(15, 23, 42, 0.16);
   }
 }
-

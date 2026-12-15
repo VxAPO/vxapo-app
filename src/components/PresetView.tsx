@@ -79,7 +79,7 @@ function PresetView({
         <div className="section-head">
           <div className="section-title">{t("filters")}</div>
           {/* 声道胶囊：与参数视图头部同一套标记与样式（`.col-head` + `.ch-pill`）。
-              通道模式下语义视图也按声道过滤内容，所以这里必须给切换入口，不能只靠曲线卡的选择器。 */}
+              通道模式下语义视图也按声道过滤内容，所以这里同样给出切换入口，与曲线卡的选择器并存。 */}
           {channelOn && (
             <div className="col-head">
               <span className="ch-name">

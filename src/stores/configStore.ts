@@ -134,9 +134,9 @@ interface ConfigStore {
   deviceTuningOn(guid: string): boolean;
   toggleDeviceTuning(guid: string): void;
   /**
-   * 开关通道选择器：全局基准电平 ↔ 每声道一个（原 App 内联逻辑）。
+   * 开关通道选择器：全局基准电平 ↔ 每声道一个。
    *
-   * `on` 传**切换前**的通道模式状态（沿用原实现：`!on` 时把全局 preamp 拆成每声道一个）。
+   * `on` 传**切换前**的通道模式状态（`!on` 时把全局 preamp 拆成每声道一个）。
    */
   setChannelPreampMode(on: boolean, channelNames: string[]): void;
   /** 归一化整链增益（planNormalize → 写 preamp 效果器 + 提示）。 */

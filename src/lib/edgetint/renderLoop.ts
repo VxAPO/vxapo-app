@@ -163,7 +163,7 @@ export function renderToPanelBuffer(
    * transform 就是按 x/y 平移的），内容对元素是锚定的。贴回位置每帧按当前
    * rect 计算（buf.x/y 在进入本函数时已写成本次值），位置变化因此不影响复用。
    *
-   * 复用窗口与旧实现同节奏：静止 PANEL_REUSE_MS + PANEL_REUSE_MAX 每 3 帧强制
+   * 复用窗口节奏：静止 PANEL_REUSE_MS + PANEL_REUSE_MAX 每 3 帧强制
    * 重算（工具栏滚动期 140ms）。放宽的仅限视图平移（viewAnimUntil 窗口内）：
    * 面板与光源整体同移、采样相对几何不变，重画纯属浪费，到期由 paint() 的
    * 终态分支 bufGen+1 强制全量收敛。结构代数（bufGen）不同直接禁用复用。
@@ -577,8 +577,8 @@ export function paint(): void {
     );
     // 淡入淡出期间逐帧重绘：DOM 的透明度/玻璃进度在变，画布得跟着走。
     // 只有工具栏在淡就只刷工具栏画布；有页面内目标在淡就必须走 full（底图也在变）。
-    // 续帧一律走 schedule()（rAF，与 vsync 对齐）；旧实现的 setTimeout(16) 不对齐
-    // 垂直同步，GPU 空闲时都会抖，GPU 紧张时更是雪上加霜。
+    // 续帧一律走 schedule()（rAF，与 vsync 对齐）；setTimeout(16) 不对齐
+    // 垂直同步，GPU 空闲时都会抖，GPU 紧张时更糟。
     const fadingBase = els.some(
       (el) => !isToolbar(el) && targetVisibility(el) < 0.999,
     );
@@ -609,7 +609,7 @@ export function paint(): void {
       ST.viewAnimUntil <= performance.now()
     ) {
       // 视图平移窗口到期：代数 +1 强制一帧全量重画（平移期复用放宽到 200ms，
-      // 终态必须强制收敛；其余场景旧实现直接清标志即可）
+      // 终态必须强制收敛；其余场景清标志即可）
       ST.viewAnimUntil = 0;
       ST.bufGen += 1;
       window.setTimeout(() => schedule("full"), 16);

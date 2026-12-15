@@ -262,7 +262,7 @@ export function paintEntryOf(el: HTMLElement): PaintCacheEntry {
 
 /**
  * 同一帧内的根级取色缓存（--edge-shade/--ring-base 等解析结果）：
- * 原实现每个面板各读一次根 computed style，一帧 N 个面板就是 2N 次根样式读取。
+ * 每个面板各读一次根 computed style 时，一帧 N 个面板就是 2N 次根样式读取。
  */
 export function rootColorCached<T extends Rgb | null>(
   key: string,

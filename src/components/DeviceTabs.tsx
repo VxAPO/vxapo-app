@@ -7,7 +7,7 @@ interface DeviceTabsProps {
   devices: Device[];
   selectedGuid: string | null;
   /** 逐设备总开关状态。传**数据**而不是 `(guid) => boolean` 取值函数：
-      本组件是 memo 的，函数引用恒定就等于「开关变了也不重渲」，圆点不会跟随（曾经的 bug）。 */
+      本组件是 memo 的，函数引用恒定就等于「开关变了也不重渲」，圆点不会跟随。 */
   tuningMap: Record<string, boolean>;
   onSelect: (guid: string) => void;
   onToggleTuning: (guid: string) => void;
