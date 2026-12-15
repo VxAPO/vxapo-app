@@ -344,7 +344,7 @@
 }
 
 .sel-copy-btn:hover {
-  background: var(--hover);
+  background-image: linear-gradient(var(--hover-wash), var(--hover-wash));
 }
 
 .sel-copy-menu {
@@ -413,7 +413,7 @@
 }
 
 .sel-action.save:hover {
-  background: rgba(71, 195, 209, 0.2);
+  background: var(--brand-soft-hover);
 }
 
 .sel-action.delete {
@@ -423,7 +423,7 @@
 }
 
 .sel-action.delete:hover {
-  background: color-mix(in srgb, var(--danger) 18%, transparent);
+  background: var(--danger-soft-hover);
 }
 
 @keyframes sel-toolbar-in {

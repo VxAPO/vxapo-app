@@ -83,7 +83,7 @@ body {
 }
 
 .stale-banner-btn:hover:not(:disabled) {
-  background: color-mix(in srgb, var(--danger) 18%, transparent);
+  background-image: linear-gradient(var(--hover-wash), var(--hover-wash));
   border-color: color-mix(in srgb, var(--danger) 45%, transparent);
   color: var(--danger);
 }
@@ -95,7 +95,7 @@ body {
 }
 
 .stale-banner-btn.primary:hover:not(:disabled) {
-  background: color-mix(in srgb, var(--brand) 20%, transparent);
+  background-image: linear-gradient(var(--hover-wash), var(--hover-wash));
   border-color: color-mix(in srgb, var(--brand) 45%, transparent);
   color: var(--brand-deep);
 }
@@ -111,7 +111,6 @@ body {
 }
 
 :root[data-theme="dark"] .stale-banner-btn.primary:hover:not(:disabled) {
-  background: color-mix(in srgb, var(--brand) 20%, transparent);
   border-color: var(--brand);
   color: var(--brand);
 }

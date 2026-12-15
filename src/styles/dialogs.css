@@ -59,7 +59,7 @@
 }
 
 .install-btn:hover {
-  background: rgba(71, 195, 209, 0.2);
+  background: var(--brand-soft-hover);
 }
 
 .install-btn:disabled {
@@ -233,7 +233,7 @@
 }
 
 .import-reset:hover {
-  background: var(--danger-soft);
+  background: var(--danger-tint-hover);
   color: var(--danger);
 }
 
@@ -348,7 +348,7 @@
 }
 
 .vx-btn.ghost:hover {
-  background: var(--border);
+  background-image: linear-gradient(var(--hover-wash), var(--hover-wash));
 }
 
 .vx-btn.primary {
@@ -357,7 +357,7 @@
 }
 
 .vx-btn.primary:hover {
-  filter: brightness(1.05);
+  background: var(--brand-fill-hover);
 }
 
 .vx-btn.danger {
@@ -366,7 +366,7 @@
 }
 
 .vx-btn.danger:hover {
-  filter: brightness(1.08);
+  background: var(--danger-fill-hover);
 }
 
 .vx-confirm-text {

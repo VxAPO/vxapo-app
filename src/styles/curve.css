@@ -349,7 +349,7 @@
 .dev-prop-btn:hover:not(:disabled) {
   border-color: var(--brand-deep);
   color: var(--brand-deep);
-  background: var(--brand-soft);
+  background: var(--brand-tint-hover);
 }
 
 .dev-prop-btn:disabled {
@@ -902,7 +902,7 @@
 }
 
 .danger-btn:hover {
-  background: color-mix(in srgb, var(--danger) 18%, transparent);
+  background: var(--danger-soft-hover);
 }
 
 .danger-btn:disabled {

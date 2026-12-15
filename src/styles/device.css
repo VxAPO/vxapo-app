@@ -288,7 +288,7 @@
 }
 
 .close-x:hover {
-  background: var(--danger-soft);
+  background: var(--danger-tint-hover);
   color: var(--danger);
 }
 

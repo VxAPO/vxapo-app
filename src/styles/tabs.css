@@ -131,7 +131,7 @@
 }
 
 .tab-close:hover {
-  background: var(--danger-soft);
+  background: var(--danger-tint-hover);
   color: var(--danger);
 }
 
@@ -151,7 +151,7 @@
 
 .tab-add:hover {
   color: var(--brand-deep);
-  background: var(--brand-soft);
+  background: var(--brand-tint-hover);
 }
 
 :root[data-theme="dark"] .tab-add {
@@ -160,6 +160,6 @@
 
 :root[data-theme="dark"] .tab-add:hover {
   color: var(--brand);
-  background: var(--brand-soft);
+  background: var(--brand-tint-hover);
 }
 

@@ -71,7 +71,55 @@
 @property --hover {
   syntax: '<color>';
   inherits: true;
-  initial-value: #e3e8ef;
+  initial-value: #e3e5e8;
+}
+
+@property --hover-frame {
+  syntax: '<color>';
+  inherits: true;
+  initial-value: #dde0e2;
+}
+
+@property --hover-wash {
+  syntax: '<color>';
+  inherits: true;
+  initial-value: rgba(0, 0, 0, 0.08);
+}
+
+@property --brand-tint-hover {
+  syntax: '<color>';
+  inherits: true;
+  initial-value: rgba(71, 195, 209, 0.24);
+}
+
+@property --brand-soft-hover {
+  syntax: '<color>';
+  inherits: true;
+  initial-value: #d3e0e4;
+}
+
+@property --brand-fill-hover {
+  syntax: '<color>';
+  inherits: true;
+  initial-value: #2fb1bf;
+}
+
+@property --danger-tint-hover {
+  syntax: '<color>';
+  inherits: true;
+  initial-value: rgba(220, 61, 67, 0.14);
+}
+
+@property --danger-soft-hover {
+  syntax: '<color>';
+  inherits: true;
+  initial-value: #e1d4d7;
+}
+
+@property --danger-fill-hover {
+  syntax: '<color>';
+  inherits: true;
+  initial-value: #c82733;
 }
 
 @property --track {
@@ -200,15 +248,23 @@
   --border-strong: #b3bbc8;
   --curve-axis: #b3bbc8;
   --curve-path: #009aa2;
-  --hover: #e3e8ef;
+  --hover: #e3e5e8;
+  --hover-frame: #dde0e2;
+  --hover-wash: rgba(0, 0, 0, 0.08);
   --track: #e3e7ee;
   --theme-hover-bg: #c2cbd8;
   --brand: #47c3d1;
   --brand-deep: #009aa2;
   --brand-soft: rgba(71, 195, 209, 0.1);
+  --brand-tint-hover: rgba(71, 195, 209, 0.24);
+  --brand-soft-hover: #d3e0e4;
+  --brand-fill-hover: #2fb1bf;
   --brand-bg: #e2f5f7;
   --danger: #dc3d43;
   --danger-soft: rgba(220, 61, 67, 0.1);
+  --danger-tint-hover: rgba(220, 61, 67, 0.14);
+  --danger-soft-hover: #e1d4d7;
+  --danger-fill-hover: #c82733;
   --on-accent: #ffffff;
   --accent-bg: #3b3c3f;
   --card-shadow: 0 1px 2px rgba(15, 23, 42, 0.02), 0 1px 3px rgba(15, 23, 42, 0.04);
@@ -255,15 +311,23 @@
   --border-strong: #51555b;
   --curve-axis: #7c7d7f;
   --curve-path: #47c3d1;
-  --hover: #25292e;
+  --hover: #2f3134;
+  --hover-frame: #292a2d;
+  --hover-wash: rgba(255, 255, 255, 0.08);
   --track: #22262a;
   --theme-hover-bg: #363c45;
   --brand: #00919e;
   --brand-deep: #006265;
   --brand-soft: rgba(71, 195, 209, 0.14);
+  --brand-tint-hover: rgba(71, 195, 209, 0.12);
+  --brand-soft-hover: #34464a;
+  --brand-fill-hover: #29a2af;
   --brand-bg: #1d3e44;
   --danger: #ea5556;
   --danger-soft: rgba(234, 85, 86, 0.15);
+  --danger-tint-hover: rgba(234, 85, 86, 0.15);
+  --danger-soft-hover: #4b383b;
+  --danger-fill-hover: #fe6766;
   --on-accent: #c1c6cd;
   --accent-bg: #43474e;
   --shadow-ink: 15, 18, 23;
@@ -310,13 +374,21 @@
     --curve-axis 0.35s cubic-bezier(0.4, 0, 0.2, 1),
     --curve-path 0.35s cubic-bezier(0.4, 0, 0.2, 1),
     --hover 0.35s cubic-bezier(0.4, 0, 0.2, 1),
+    --hover-frame 0.35s cubic-bezier(0.4, 0, 0.2, 1),
+    --hover-wash 0.35s cubic-bezier(0.4, 0, 0.2, 1),
     --track 0.35s cubic-bezier(0.4, 0, 0.2, 1),
     --brand 0.35s cubic-bezier(0.4, 0, 0.2, 1),
     --brand-deep 0.35s cubic-bezier(0.4, 0, 0.2, 1),
     --brand-soft 0.35s cubic-bezier(0.4, 0, 0.2, 1),
+    --brand-tint-hover 0.35s cubic-bezier(0.4, 0, 0.2, 1),
+    --brand-soft-hover 0.35s cubic-bezier(0.4, 0, 0.2, 1),
+    --brand-fill-hover 0.35s cubic-bezier(0.4, 0, 0.2, 1),
     --brand-bg 0.35s cubic-bezier(0.4, 0, 0.2, 1),
     --danger 0.35s cubic-bezier(0.4, 0, 0.2, 1),
     --danger-soft 0.35s cubic-bezier(0.4, 0, 0.2, 1),
+    --danger-tint-hover 0.35s cubic-bezier(0.4, 0, 0.2, 1),
+    --danger-soft-hover 0.35s cubic-bezier(0.4, 0, 0.2, 1),
+    --danger-fill-hover 0.35s cubic-bezier(0.4, 0, 0.2, 1),
     --on-accent 0.35s cubic-bezier(0.4, 0, 0.2, 1),
     --accent-bg 0.35s cubic-bezier(0.4, 0, 0.2, 1),
     --thumb 0.35s cubic-bezier(0.4, 0, 0.2, 1),

@@ -200,7 +200,7 @@
 }
 
 :root[data-theme="dark"] .sem-chip:hover {
-  background: color-mix(in srgb, var(--card-accent-dark, var(--card-accent, var(--brand))) 24%, transparent);
+  background-image: linear-gradient(var(--hover-wash), var(--hover-wash));
 }
 
 :root[data-theme="dark"] .drag-card.is-selected {
@@ -346,7 +346,7 @@
 }
 
 .sem-chip:hover {
-  background: color-mix(in srgb, var(--card-accent, var(--brand)) 24%, transparent);
+  background-image: linear-gradient(var(--hover-wash), var(--hover-wash));
 }
 
 

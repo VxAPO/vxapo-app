@@ -17,7 +17,8 @@
     "patch:nsis": "node scripts/patch-nsis-templates.mjs",
     "sync:driver-schema": "node scripts/sync-driver-schema.mjs",
     "icon:fix": "node_modules\\rcedit\\bin\\rcedit-x64.exe dist-electron\\win-unpacked\\VxAPO.exe --set-icon icons\\icon.ico",
-    "check:protocol": "node scripts/check-protocol-bindings.mjs"
+    "check:protocol": "node scripts/check-protocol-bindings.mjs",
+    "check:hover": "node scripts/check-hover-oklch.mjs"
   },
   "dependencies": {
     "@dnd-kit/core": "^6.3.1",
