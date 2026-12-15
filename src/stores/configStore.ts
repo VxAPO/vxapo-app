@@ -722,12 +722,15 @@ export const useConfigStore = create<ConfigStore>((set, get) => ({
       readConfig(guid)
         .then((text) => {
           const parsed = parseConfigWithTail(text);
+          // 目标设备自己的声道口径：当前设备的通道模式与首声道对目标配置不适用，
+          // 套用会把目标设备的声道块改写成当前设备的声道分配。
+          const first = parsed.blocks.find((b) => b.channel)?.channel ?? "L";
           const content =
             buildToml(
               parsed.blocks,
               next,
               normalizeEffects(parsed.effects),
-              get().inputs.channelCtx,
+              { mode: parsed.channelMode, first, active: first },
             ) + parsed.tail;
           return get().writeConfigSafe(guid, content);
         })

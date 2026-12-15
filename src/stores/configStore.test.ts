@@ -9,6 +9,7 @@ import type { Block, Band, EffectItem, PresetLibraryEntry } from "../lib/model";
 import { defaultEffectParams } from "../lib/effects";
 import { semanticName } from "../lib/blocks";
 import { displayBandName, setLang } from "../lib/i18n/core";
+import { parseConfigWithTail } from "../lib/toml";
 
 // 后端 IO 全部经 ../lib/api，mock 掉以免碰主机 IPC。
 vi.mock("../lib/api", () => ({
@@ -608,6 +609,53 @@ describe("toggleDeviceTuning", () => {
     const [guid, content] = vi.mocked(api.writeConfig).mock.calls[0];
     expect(guid).toBe("B");
     expect(content).toEqual(expect.stringContaining("enabled = false"));
+  });
+
+  it("非当前设备按目标自己的声道口径重写：当前设备开通道选择器不影响立体声目标", async () => {
+    setInputs({ selectedGuid: "A", mode: true, first: "L", active: "L" });
+    vi.mocked(api.readConfig).mockResolvedValue(cfgText(123, true));
+    vi.mocked(api.writeConfig).mockResolvedValue();
+    useConfigStore.getState().toggleDeviceTuning("B");
+    await vi.waitFor(() => expect(api.writeConfig).toHaveBeenCalledTimes(1));
+    const [guid, content] = vi.mocked(api.writeConfig).mock.calls[0];
+    expect(guid).toBe("B");
+    expect(content).not.toContain("channels =");
+    expect(parseConfigWithTail(content).blocks).toHaveLength(1);
+  });
+
+  it("非当前设备是分声道配置时保留全部声道块与声道标识", async () => {
+    setInputs({ selectedGuid: "A", mode: false, first: "L", active: "L" });
+    const stereo = [
+      "version = 1",
+      "enabled = true",
+      "",
+      "[[effects]]",
+      'type = "peq"',
+      "enabled = true",
+      'channels = ["L"]',
+      "[[effects.bands]]",
+      "fc = 100",
+      "gain_db = 3",
+      "q = 1.0",
+      "",
+      "[[effects]]",
+      'type = "peq"',
+      "enabled = true",
+      'channels = ["R"]',
+      "[[effects.bands]]",
+      "fc = 200",
+      "gain_db = -2",
+      "q = 1.0",
+      "",
+    ].join("\n");
+    vi.mocked(api.readConfig).mockResolvedValue(stereo);
+    vi.mocked(api.writeConfig).mockResolvedValue();
+    useConfigStore.getState().toggleDeviceTuning("B");
+    await vi.waitFor(() => expect(api.writeConfig).toHaveBeenCalledTimes(1));
+    const [, content] = vi.mocked(api.writeConfig).mock.calls[0];
+    const parsed = parseConfigWithTail(content);
+    expect(parsed.blocks.map((b) => b.channel)).toEqual(["L", "R"]);
+    expect(parsed.channelMode).toBe(true);
   });
 });
 
