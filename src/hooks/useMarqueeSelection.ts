@@ -724,6 +724,16 @@ export function useMarqueeSelection({
     [],
   );
 
+  // 稳定引用：App 的同步 effect 以这两个回调为依赖，每次渲染新引用会反复执行。
+  const cancelToolbarAnim = useCallback(() => {
+    if (toolbarAnimRef.current) {
+      cancelAnimationFrame(toolbarAnimRef.current.raf);
+      toolbarAnimRef.current = null;
+    }
+    toolbarLastTsRef.current = 0;
+  }, []);
+  const bumpSelGeomTick = useCallback(() => setSelGeomTick((v) => v + 1), []);
+
   return {
     selectedIds,
     setSelectedIds,
@@ -743,13 +753,7 @@ export function useMarqueeSelection({
     toolbarH,
     toolbarW,
     toolbarTarget,
-    cancelToolbarAnim: () => {
-      if (toolbarAnimRef.current) {
-        cancelAnimationFrame(toolbarAnimRef.current.raf);
-        toolbarAnimRef.current = null;
-      }
-      toolbarLastTsRef.current = 0;
-    },
-    bumpSelGeomTick: () => setSelGeomTick((v) => v + 1),
+    cancelToolbarAnim,
+    bumpSelGeomTick,
   };
 }

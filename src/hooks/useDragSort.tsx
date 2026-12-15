@@ -698,6 +698,17 @@ export function useDragSort({ group, markDirty, overlayContent, commitOrder }: U
     setTick((t) => t + 1);
   }, []);
 
+  // 拖拽进行中组件卸载时收尾：移掉 window 监听与定时器，避免残留回调访问已卸载实例。
+  useEffect(
+    () => () => {
+      window.clearTimeout(flySafetyRef.current);
+      removeListeners();
+      clearDragTimers();
+      resetCardStyles();
+    },
+    [],
+  );
+
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (e.key === "Escape") cancelDrag();

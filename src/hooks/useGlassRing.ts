@@ -52,6 +52,8 @@ export function useGlassRing(ref: RefObject<HTMLElement | null>): void {
     let bound: HTMLElement | null = null;
     let ro: ResizeObserver | null = null;
     let scheduled = false;
+    let rafId = 0;
+    let disposed = false;
     const update = () => {
       if (bound) applyRingAngles(bound);
     };
@@ -72,10 +74,12 @@ export function useGlassRing(ref: RefObject<HTMLElement | null>): void {
     // 拔插/安装后设备页是晚挂载的，轮询需持续进行；
     // MutationObserver 监听节点出现，长驻 interval 兜底极慢枚举。
     const mo = new MutationObserver(() => {
-      if (scheduled) return;
+      if (scheduled || disposed) return;
       scheduled = true;
-      requestAnimationFrame(() => {
+      rafId = requestAnimationFrame(() => {
         scheduled = false;
+        rafId = 0;
+        if (disposed) return;
         bind();
       });
     });
@@ -86,7 +90,10 @@ export function useGlassRing(ref: RefObject<HTMLElement | null>): void {
     window.addEventListener("focus", onFocus);
     bind();
     return () => {
+      disposed = true;
       mo.disconnect();
+      if (rafId) cancelAnimationFrame(rafId);
+      rafId = 0;
       window.clearTimeout(late);
       window.clearTimeout(later);
       window.removeEventListener("focus", onFocus);

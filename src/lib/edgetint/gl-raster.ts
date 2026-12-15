@@ -187,14 +187,41 @@ let buf: WebGLBuffer | null = null;
 let locs: Record<string, WebGLUniformLocation | null> = {};
 let lost = false;
 
+/** 上下文丢失后重建的调度：等驱动恢复事件，或在恢复前拒绝绘制。 */
+function disposeGlResources(g: WebGLRenderingContext) {
+  if (prog) {
+    try {
+      g.deleteProgram(prog);
+    } catch {
+      /* 上下文已丢失：资源由驱动回收 */
+    }
+  }
+  if (buf) {
+    try {
+      g.deleteBuffer(buf);
+    } catch {
+      /* 上下文已丢失：资源由驱动回收 */
+    }
+  }
+  prog = null;
+  buf = null;
+  locs = {};
+}
+
 function ensureGl(): WebGLRenderingContext | null {
   if (gl && !lost) return gl;
+  if (gl && lost) disposeGlResources(gl);
   if (!glCanvas) {
     glCanvas = document.createElement("canvas");
     glCanvas.addEventListener("webglcontextlost", (e) => {
       e.preventDefault();
       lost = true;
       // 上下文丢失：所有已渲染内容失效，代数 +1 触发全量重画
+      ST.bufGen += 1;
+    });
+    glCanvas.addEventListener("webglcontextrestored", () => {
+      lost = false;
+      // 恢复后下一帧重建 program/buffer 并重画
       ST.bufGen += 1;
     });
   }

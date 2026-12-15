@@ -16,7 +16,7 @@ export function useWindowControls() {
     let dispose: (() => void) | undefined;
     const bridge = vxapoBridge();
     if (!bridge) return;
-    void bridge.invoke<boolean>("win_is_maximized").then(setIsMax);
+    void bridge.invoke<boolean>("win_is_maximized").then(setIsMax).catch(() => {});
     dispose = bridge.listen("win-max-state", (v) => setIsMax(!!v));
     return () => dispose?.();
   }, []);
@@ -26,7 +26,9 @@ export function useWindowControls() {
   }, []);
 
   const toggleMaximize = useCallback(async () => {
-    const isMaxNow = await vxapoBridge()?.invoke<boolean>("win_toggle_maximize");
+    const isMaxNow = await vxapoBridge()
+      ?.invoke<boolean>("win_toggle_maximize")
+      .catch(() => undefined);
     if (typeof isMaxNow === "boolean") setIsMax(isMaxNow);
   }, []);
 

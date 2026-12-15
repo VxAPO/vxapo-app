@@ -28,8 +28,9 @@ type DeviceSet = (partial: Partial<DeviceStore> | ((s: DeviceStore) => Partial<D
 
 /** 写入设备列表（引用保持）+ selectedGuid 收口：轮询 / 首载 / 刷新三条路径共用。 */
 function applyDevices(set: DeviceSet, ds: Device[]) {
-  set((s) => ({ devices: deviceListsEqual(s.devices, ds) ? s.devices : ds }));
+  // 一次 set 同时更新设备表与选中设备，订阅者只收到一次通知。
   set((s) => ({
+    devices: deviceListsEqual(s.devices, ds) ? s.devices : ds,
     selectedGuid:
       s.selectedGuid && ds.some((d) => d.guid === s.selectedGuid && isInstalled(d))
         ? s.selectedGuid
