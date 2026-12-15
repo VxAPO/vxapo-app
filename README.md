@@ -203,13 +203,16 @@ npm test                     # vitest：TOML 往返 / 参数表一致性 / 预�
 npm run sync:driver-schema   # 用 driver 参数表重新生成 src/lib/effects.generated.ts
 ```
 
-主进程入口是 `electron/main.mjs`，preload 为 `electron/preload.cjs`。窗口以不可见方式创建，
+主进程入口是 `electron/main.mjs`，preload 为 `electron/preload.cjs`。IPC 处理器在
+`electron/ipc.mjs`（入口校验 GUID 形状、导出路径白名单与对话框参数类型），CLI 子进程超时与
+进程树终止在 `electron/cliRunner.mjs`，提权脚本拼装在 `electron/elevation.mjs`。窗口以不可见方式创建，
 加载完成后显示，避免白屏一闪。打包产物的 exe 图标由 electron-builder 从 `icons/icon.ico`
 嵌入；修正已解包产物的图标另有 `icon:fix` 脚本。
 
 `sync:driver-schema` 调用 CLI 的 `effects schema --json`。脚本先看 `VXAPO_CLI` 环境变量，
 未设置时用 `cargo run --manifest-path ../vxapo-cli/Cargo.toml` 现场编译运行。（「环境变量 →
 App 同目录 → `resources\vxapo-cli.exe`」是主进程的运行期定位顺序，不属于本脚本。）
+加 `--check` 只生成到内存并与现有文件逐字节比较，不一致时退出码 1。
 
 ## 9 · 两条实现约定
 
@@ -466,7 +469,10 @@ npm test                     # vitest: TOML round trip, parameter-table consiste
 npm run sync:driver-schema   # regenerate src/lib/effects.generated.ts from the driver table
 ```
 
-The main process entry is `electron/main.mjs`, with `electron/preload.cjs` as the preload. The
+The main process entry is `electron/main.mjs`, with `electron/preload.cjs` as the preload. IPC
+handlers live in `electron/ipc.mjs` (GUID shape, export-path allowlist and dialog option types are
+validated at the boundary), CLI child-process timeouts and process-tree termination live in
+`electron/cliRunner.mjs`, and elevation script assembly lives in `electron/elevation.mjs`. The
 window is created hidden and shown after load, so there is no white flash. The packaged exe icon
 is embedded by electron-builder from `icons/icon.ico`; a separate `icon:fix` script repairs the
 icon of an already-unpacked build.
@@ -475,6 +481,8 @@ icon of an already-unpacked build.
 environment variable when set, and otherwise builds and runs the CLI via
 `cargo run --manifest-path ../vxapo-cli/Cargo.toml`. (The "env var → App directory →
 `resources\vxapo-cli.exe`" order is the main-process runtime lookup, not this script's.)
+With `--check` it renders the output in memory and compares it byte for byte with the checked-in
+file, exiting 1 when they differ.
 
 ## 9 · Two implementation conventions
 
