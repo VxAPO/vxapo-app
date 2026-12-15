@@ -174,6 +174,8 @@ function Sidebar({
                     used
                       ? undefined
                       : (e) => {
+                          // 内层删除按钮的键盘事件由按钮自己处理，外层只响应自身按键
+                          if (e.target !== e.currentTarget) return;
                           if (e.key === "Enter" || e.key === " ") {
                             e.preventDefault();
                             onApplyPreset(p);

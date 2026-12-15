@@ -32,14 +32,6 @@ import {
 import { useThrottledCompute } from "./hooks/useThrottledCompute";
 import { DEVICE_SETTLE_MS } from "./lib/viewMotion";
 import { driveFor } from "./lib/edgetint/renderLoop";
-
-/**
- * 设备卡"静置重绘"心跳（只针对这一张卡）。
- * Chromium 在滚动后只对设备卡的 backdrop 背板做增量重采，blur outset 覆盖的右缘一圈会残留
- * 旧 texel（4~7px、外强内弱的白边），并一直挂着：性能优化把静置期重绘去掉了，没有人再
- * 清它。这里只给设备卡恢复一次低频率的真实 paint 变更（全透明渐变 ↔ none），
- * 让该卡所在 chunk 周期性重新光栅化、背板重采；其余元素仍是 0 静置重绘。
- */
 import CurvePanel from "./components/CurvePanel";
 import DevicePropsCard from "./components/DevicePropsCard";
 import DeviceTabs from "./components/DeviceTabs";
