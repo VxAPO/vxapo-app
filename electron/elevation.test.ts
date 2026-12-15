@@ -55,6 +55,31 @@ describe("提权通道脚本", () => {
     expect(ps1).not.toContain("-ArgumentList");
   });
 
+  it("给出 pidPath 时先写出已提权 PowerShell 的进程号，超时可按它终止进程树", () => {
+    const ps1 = buildElevationPs1({
+      cli: "cli.exe",
+      args: ["install", "-d", "{G}"],
+      outPath: "NUL",
+      errPath: "e",
+      donePath: "d",
+      pidPath: "C:\\tmp\\p.pid",
+    });
+    expect(ps1).toContain("[System.IO.File]::WriteAllText('C:\\tmp\\p.pid', \"$PID\")");
+    // 写 PID 在拉起子进程之前，Start-Process 失败时也能按 PID 收尾
+    expect(ps1.indexOf("p.pid")).toBeLessThan(ps1.indexOf("Start-Process"));
+  });
+
+  it("不给 pidPath 时不写 PID 文件", () => {
+    const ps1 = buildElevationPs1({
+      cli: "cli.exe",
+      args: [],
+      outPath: "o",
+      errPath: "e",
+      donePath: "d",
+    });
+    expect(ps1).not.toContain("$PID");
+  });
+
   it("按 BOM 解码 UTF-16LE 与带 BOM 的 UTF-8", () => {
     const u16 = Buffer.concat([
       Buffer.from([0xff, 0xfe]),

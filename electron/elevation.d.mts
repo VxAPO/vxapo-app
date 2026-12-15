@@ -10,6 +10,8 @@ export interface ElevationScriptInput {
   outPath: string;
   errPath: string;
   donePath: string;
+  /** 已提权 PowerShell 的进程号落盘路径；超时后按它终止进程树。 */
+  pidPath?: string;
 }
 
 export function buildElevationPs1(input: ElevationScriptInput): string;

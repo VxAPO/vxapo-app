@@ -26,14 +26,16 @@ export function psArgList(args) {
  * 生成提权 ps1。
  *
  * errPath 收到子进程 stderr 的原始字节（UTF-8）；donePath 收到退出码十进制文本。
+ * pidPath 收到已提权 PowerShell 的进程号，超时后按它终止进程树。
  * 启动失败时把异常文本写进 errPath 并记退出码 1，让上层按同一条读回路径取错误。
  */
-export function buildElevationPs1({ cli, args, outPath, errPath, donePath }) {
+export function buildElevationPs1({ cli, args, outPath, errPath, donePath, pidPath }) {
   const argPart = args.length ? ` -ArgumentList ${psQuote(psArgList(args))}` : "";
   const redirect =
     ` -RedirectStandardOutput ${psQuote(outPath)} -RedirectStandardError ${psQuote(errPath)}`;
-  return [
+  const lines = [
     "$ErrorActionPreference = 'Stop'",
+    pidPath ? `[System.IO.File]::WriteAllText(${psQuote(pidPath)}, "$PID")` : null,
     "try {",
     `  $p = Start-Process -FilePath ${psQuote(cli)}${argPart} -WindowStyle Hidden -Wait -PassThru${redirect}`,
     "  $code = $p.ExitCode",
@@ -44,7 +46,8 @@ export function buildElevationPs1({ cli, args, outPath, errPath, donePath }) {
     `[System.IO.File]::WriteAllText(${psQuote(donePath)}, "$code")`,
     "exit $code",
     "",
-  ].join("\r\n");
+  ].filter((l) => l !== null);
+  return lines.join("\r\n");
 }
 
 /** VBScript 双引号字符串：内部双引号写两遍。 */

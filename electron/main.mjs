@@ -11,6 +11,12 @@ import readline from "node:readline";
 import { writeFileAtomic } from "./atomicWrite.mjs";
 import { buildElevationPs1, buildElevationVbs, decodeText } from "./elevation.mjs";
 import {
+  killTree,
+  runCliProcess,
+  runCliStreamProcess,
+  stopElevation,
+} from "./cliRunner.mjs";
+import {
   initialDark,
   nativeThemeSource,
   persistTheme,
@@ -119,6 +125,7 @@ class ElevationFiles {
     this.outer = p("outer.txt");
     this.logFile = p("log");
     this.stdout = p("stdout.txt");
+    this.pid = p("pid");
   }
   reset() {
     for (const p of [
@@ -129,6 +136,7 @@ class ElevationFiles {
       this.outer,
       this.logFile,
       this.stdout,
+      this.pid,
     ]) {
       try {
         fs.unlinkSync(p);
@@ -147,6 +155,7 @@ class ElevationFiles {
       this.err,
       this.logFile,
       this.stdout,
+      this.pid,
     ]) {
       try {
         fs.unlinkSync(p);
@@ -192,6 +201,7 @@ function buildElevationScripts(cli, args, f, stdoutTo) {
     outPath: stdoutTo ?? "NUL",
     errPath: f.err,
     donePath: f.done,
+    pidPath: f.pid,
   });
   try {
     fs.writeFileSync(f.ps1, inner);
@@ -208,14 +218,20 @@ function buildElevationScripts(cli, args, f, stdoutTo) {
 
 function spawnElevation(f) {
   try {
-    spawn("wscript.exe", [f.vbs], {
+    return spawn("wscript.exe", [f.vbs], {
       windowsHide: true,
       stdio: "ignore",
-    }).unref();
+    });
   } catch (e) {
     f.log(`spawn-error: ${e.message}`);
     throw coded(E_ELEVATION, e.message);
   }
+}
+
+/** 超时收尾：先终止提权进程树，再清理控制文件，避免残留进程继续写已删文件。 */
+function abortElevation(child, f) {
+  stopElevation(child, f.pid, fs, killTree);
+  f.cleanup();
 }
 
 async function pollCompletion(f, timeoutMs, pollMs, onTick) {
@@ -252,7 +268,7 @@ async function runCliElevated(cli, args, tag) {
   f.reset();
   f.log("start");
   buildElevationScripts(cli, args, f, f.stdout);
-  spawnElevation(f);
+  const child = spawnElevation(f);
   f.log("spawned");
   const outcome = await pollCompletion(f, 90_000, 300);
   if (outcome.kind === "done" && outcome.code === 0) {
@@ -273,10 +289,11 @@ async function runCliElevated(cli, args, tag) {
     throw new Error(msg);
   }
   if (outcome.kind === "failed") {
+    stopElevation(child, f.pid, fs, killTree);
     f.cleanup();
     throw new Error(outcome.msg);
   }
-  f.cleanup();
+  abortElevation(child, f);
   throw new Error(E_TIMEOUT);
 }
 
@@ -291,7 +308,7 @@ async function runCliElevatedStream(cli, args, tag, onEvent) {
   }
   f.log("stream-start");
   buildElevationScripts(cli, args, f, null);
-  spawnElevation(f);
+  const child = spawnElevation(f);
   f.log("stream-spawned");
   let offset = 0;
   const drain = () => {
@@ -326,8 +343,8 @@ async function runCliElevatedStream(cli, args, tag, onEvent) {
   drain();
   const msg = f.stderr();
   f.log(`stream-done:${outcome.kind === "done" ? outcome.code : outcome.kind}`);
-  f.cleanup();
   if (outcome.kind === "done") {
+    f.cleanup();
     if (outcome.code === 0) {
       try {
         fs.unlinkSync(f.logFile);
@@ -343,7 +360,12 @@ async function runCliElevatedStream(cli, args, tag, onEvent) {
     }
     throw new Error(msg === "" ? E_INSTALL_FAILED : msg);
   }
-  if (outcome.kind === "failed") throw new Error(outcome.msg);
+  if (outcome.kind === "failed") {
+    stopElevation(child, f.pid, fs, killTree);
+    f.cleanup();
+    throw new Error(outcome.msg);
+  }
+  abortElevation(child, f);
   throw new Error(E_TIMEOUT);
 }
 
@@ -351,19 +373,9 @@ async function runCliElevatedStream(cli, args, tag, onEvent) {
 // 写 HKLM 的命令（install/uninstall/stale fix-acl）在非管理员上下文才降级。
 async function runCli(cli, args, tag, opts = {}) {
   // 优先直连（无权限时不弹窗）；仅在「需要管理员权限」时降级隐藏提权
-  const r = await new Promise((resolve) => {
-    const ch = spawn(cli, args, {
-      windowsHide: true,
-      stdio: ["ignore", "pipe", "pipe"],
-    });
-    let out = "";
-    let err = "";
-    ch.stdout.on("data", (d) => (out += d));
-    ch.stderr.on("data", (d) => (err += d));
-    ch.on("error", (e) => resolve({ spawnErr: e }));
-    ch.on("close", (code) => resolve({ code, out, err }));
-  });
+  const r = await runCliProcess({ cli, args });
   if (r.spawnErr) throw coded(E_CLI_SPAWN, r.spawnErr.message);
+  if (r.timedOut) throw coded(E_TIMEOUT, tag);
   const out = r.out.trim();
   const err = r.err.trim();
   if (r.code === 0) return out;
@@ -379,33 +391,17 @@ async function runCli(cli, args, tag, opts = {}) {
 }
 
 async function runCliWithEvents(cli, args, tag, onEvent) {
-  const ch = spawn(cli, args, {
-    windowsHide: true,
-    stdio: ["ignore", "pipe", "pipe"],
+  const r = await runCliStreamProcess({
+    cli,
+    args,
+    onEvent,
+    createInterface: readline.createInterface,
   });
-  let out = "";
-  let err = "";
-  ch.stderr.on("data", (d) => (err += d));
-  // CLI 起不来时只发 error 不发 close，缺这条监听会让安装请求永久挂起
-  const spawnFailure = new Promise((_, reject) => {
-    ch.on("error", (e) => reject(coded(E_CLI_SPAWN, e.message)));
-  });
-  const rl = readline.createInterface({ input: ch.stdout });
-  for await (const line of rl) {
-    out += line + "\n";
-    try {
-      onEvent(JSON.parse(line));
-    } catch {
-      /* ignore */
-    }
-  }
-  const code = await Promise.race([
-    new Promise((resolve) => ch.on("close", resolve)),
-    spawnFailure,
-  ]);
-  const outTrim = out.trim();
-  const errTrim = err.trim();
-  if (code === 0) return outTrim;
+  if (r.spawnErr) throw coded(E_CLI_SPAWN, r.spawnErr.message);
+  if (r.timedOut) throw coded(E_TIMEOUT, tag);
+  const outTrim = r.out.trim();
+  const errTrim = r.err.trim();
+  if (r.code === 0) return outTrim;
   const msg = errTrim === "" ? outTrim : errTrim;
   if (
     msg.includes("需要管理员权限") ||
