@@ -1,9 +1,11 @@
 import { t } from "../lib/i18n/core";
+import { useLang } from "../lib/i18n";
 import { useUiStore } from "../stores/uiStore";
 import logoUrl from "../assets/VxAPO_icon_v4.svg";
 
 /** 未安装任何设备时的空态：点加号即打开安装对话框。 */
 export default function NoDeviceHint() {
+  useLang();
   return (
     <div className="no-device">
       <img className="no-device-logo" src={logoUrl} alt="" draggable={false} />

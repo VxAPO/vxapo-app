@@ -2,6 +2,7 @@ import { memo } from "react";
 import { Copy, Minus, SlidersHorizontal, Square, Tags, X } from "lucide-react";
 import type { ViewMode } from "../lib/model";
 import { t } from "../lib/i18n/core";
+import { useLang } from "../lib/i18n";
 import logoUrl from "../assets/VxAPO_icon_v4.svg";
 import { isInstalled } from "../lib/api";
 import { useDeviceStore } from "../stores/deviceStore";
@@ -32,6 +33,7 @@ function TopBar({
   onToggleMaximize,
   onClose,
 }: TopBarProps) {
+  useLang();
   // 设备状态直接订阅 store。通道状态由 store 内部维护，打开通道选择器不禁用语义视图。
   const noDevices = useDeviceStore((s) => s.devices.filter(isInstalled).length === 0);
   return (

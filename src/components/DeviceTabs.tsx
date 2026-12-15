@@ -2,6 +2,7 @@ import { memo } from "react";
 import { X } from "lucide-react";
 import type { Device } from "../lib/model";
 import { t } from "../lib/i18n/core";
+import { useLang } from "../lib/i18n";
 
 interface DeviceTabsProps {
   devices: Device[];
@@ -24,6 +25,7 @@ function DeviceTabs({
   onUninstall,
   onAdd,
 }: DeviceTabsProps) {
+  useLang();
   return (
     <div className="tab-bar">
       <div className="tab-group">

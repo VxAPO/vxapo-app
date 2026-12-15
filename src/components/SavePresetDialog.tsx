@@ -4,6 +4,7 @@ import { X } from "lucide-react";
 import type { Block } from "../lib/model";
 import { accentHoverColor, perceptualName, presetAccent } from "../lib/blocks";
 import { displayBandName, t } from "../lib/i18n/core";
+import { useLang } from "../lib/i18n";
 import { fmtDb1 } from "../lib/format";
 import OverlayScrollbar from "./OverlayScrollbar";
 
@@ -38,6 +39,7 @@ function SavePresetDialog({
   defaultName,
   onSave,
 }: SavePresetDialogProps) {
+  useLang();
   const [name, setName] = useState(defaultName);
   const [color, setColor] = useState("#6fbf73");
   const [descs, setDescs] = useState<string[]>([]);

@@ -3,6 +3,7 @@ import { X } from "lucide-react";
 import type { EffectItem } from "../lib/model";
 import { defaultEffectParams, effectDef, semanticStrength } from "../lib/effects";
 import { t } from "../lib/i18n/core";
+import { useLang } from "../lib/i18n";
 import GainSlider from "./GainSlider";
 
 interface EffectSemanticCardProps {
@@ -19,6 +20,7 @@ function EffectSemanticCard({
   onRemove,
   onStrengthChange,
 }: EffectSemanticCardProps) {
+  useLang();
   const def = effectDef(effect.type);
   const params = { ...defaultEffectParams(effect.type), ...(effect.params ?? {}) };
   const strength = semanticStrength(effect.type, params);

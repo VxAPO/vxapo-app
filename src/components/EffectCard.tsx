@@ -3,6 +3,7 @@ import { X } from "lucide-react";
 import type { EffectItem } from "../lib/model";
 import { defaultEffectParams, effectDef, effectParams } from "../lib/effects";
 import { t } from "../lib/i18n/core";
+import { useLang } from "../lib/i18n";
 import GainSlider from "./GainSlider";
 import NumInput from "./NumInput";
 import VxSelect from "./VxSelect";
@@ -16,6 +17,7 @@ interface EffectCardProps {
 
 /** 效果器卡片：中文名 + 开关 + 删除 + 参数 */
 function EffectCard({ effect, onToggle, onRemove, onChangeParam }: EffectCardProps) {
+  useLang();
   const def = effectDef(effect.type);
   const params = { ...defaultEffectParams(effect.type), ...(effect.params ?? {}) };
   const disabled = !effect.enabled;

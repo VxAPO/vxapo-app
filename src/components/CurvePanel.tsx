@@ -2,6 +2,7 @@ import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState } from "rea
 import type { Block } from "../lib/model";
 import { channelLabel } from "../lib/channels";
 import { t } from "../lib/i18n/core";
+import { useLang } from "../lib/i18n";
 import { useGlassRing } from "../hooks/useGlassRing";
 import { useEdgeTintLayer } from "../hooks/useEdgeTintLayer";
 import CurvePlot from "./CurvePlot";
@@ -50,6 +51,7 @@ function CurvePanel({
   channelOn,
   channelNames,
 }: CurvePanelProps) {
+  useLang();
   const [curveW, setCurveW] = useState(() => {
     try {
       return Math.max(1, Math.floor((window.innerWidth || 800) - 320));

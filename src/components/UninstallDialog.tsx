@@ -3,6 +3,7 @@ import * as Dialog from "@radix-ui/react-dialog";
 import { TriangleAlert, X } from "lucide-react";
 import type { Device } from "../lib/model";
 import { t } from "../lib/i18n/core";
+import { useLang } from "../lib/i18n";
 
 interface UninstallDialogProps {
   device: Device | null;
@@ -19,6 +20,7 @@ function UninstallDialog({
   onOpenChange,
   onConfirm,
 }: UninstallDialogProps) {
+  useLang();
   return (
     <Dialog.Root open={open} onOpenChange={onOpenChange}>
       <Dialog.Portal>

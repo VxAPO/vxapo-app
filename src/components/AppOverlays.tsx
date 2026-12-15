@@ -5,6 +5,7 @@
 import { AnimatePresence } from "framer-motion";
 import { useRef, type ComponentProps } from "react";
 import { displayPresetName, t } from "../lib/i18n/core";
+import { useLang } from "../lib/i18n";
 import { isInstalled } from "../lib/api";
 import type { Block, PresetLibraryEntry } from "../lib/model";
 import type { FlyState } from "../lib/dragSortTypes";
@@ -94,6 +95,7 @@ export default function AppOverlays({
   styleForKey,
   effectClassForKey,
 }: AppOverlaysProps) {
+  useLang();
   // UI 开关与 Toast 直接订阅 uiStore；沿用原 prop 名，JSX 保持原样。
   const settingsOpen = useUiStore((s) => s.settingsOpen);
   const onSettingsOpenChange = useUiStore((s) => s.setSettingsOpen);

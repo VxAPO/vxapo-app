@@ -2,6 +2,7 @@ import { memo } from "react";
 import * as Dialog from "@radix-ui/react-dialog";
 import { X } from "lucide-react";
 import { t } from "../lib/i18n/core";
+import { useLang } from "../lib/i18n";
 
 interface ConfirmDialogProps {
   open: boolean;
@@ -23,6 +24,7 @@ function ConfirmDialog({
   confirmVariant = "danger",
   onConfirm,
 }: ConfirmDialogProps) {
+  useLang();
   return (
     <Dialog.Root open={open} onOpenChange={onOpenChange}>
       <Dialog.Portal>

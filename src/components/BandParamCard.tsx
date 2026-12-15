@@ -2,6 +2,7 @@ import { memo } from "react";
 import { X } from "lucide-react";
 import type { Block } from "../lib/model";
 import { t } from "../lib/i18n/core";
+import { useLang } from "../lib/i18n";
 import { BAND_LIMITS, type BandPatch } from "../lib/blocks";
 import GainSlider from "./GainSlider";
 import NumInput from "./NumInput";
@@ -34,6 +35,7 @@ function BandParamCard({
   onPatchBlock,
   onPatchBand,
 }: BandParamCardProps) {
+  useLang();
   const band = b.bands[0] ?? { fc: 1000, gain_db: 0, q: 1 };
   const disabled = !b.enabled;
   const typeKey =

@@ -12,6 +12,7 @@ import {
 } from "../lib/api";
 import type { Device } from "../lib/model";
 import { t } from "../lib/i18n/core";
+import { useLang } from "../lib/i18n";
 import OverlayScrollbar from "./OverlayScrollbar";
 
 interface InstallDialogProps {
@@ -33,6 +34,7 @@ function InstallDialog({
   onInstalled,
   onBusyChange,
 }: InstallDialogProps) {
+  useLang();
   const [installingGuid, setInstallingGuid] = useState<string | null>(null);
   const [phase, setPhase] = useState<Phase>("idle");
   const [statusText, setStatusText] = useState("");

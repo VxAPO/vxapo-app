@@ -1,5 +1,6 @@
 import { Fragment, memo, useMemo } from "react";
 import { t } from "../lib/i18n/core";
+import { useLang } from "../lib/i18n";
 import type { Block, EffectItem } from "../lib/model";
 import { accentStyle } from "../lib/blocks";
 import { channelLabel } from "../lib/channels";
@@ -49,6 +50,7 @@ function AdvancedView({
   activeChannel,
   channelNames,
 }: AdvancedViewProps) {
+  useLang();
   const toggleEffect = useConfigStore((s) => s.toggleEffect);
   const removeEffect = useConfigStore((s) => s.removeEffect);
   const patchEffectParam = useConfigStore((s) => s.patchEffectParam);

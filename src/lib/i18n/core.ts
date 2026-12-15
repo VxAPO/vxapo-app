@@ -14,6 +14,7 @@ try {
   /* ignore */
 }
 const listeners = new Set<() => void>();
+let langTick = 0;
 
 export function getLang(): Lang {
   return currentLang;
@@ -22,12 +23,18 @@ export function getLang(): Lang {
 export function setLang(lang: Lang) {
   if (lang === currentLang) return;
   currentLang = lang;
+  langTick += 1;
   try {
     document.documentElement.dataset.lang = lang;
   } catch {
     /* ignore */
   }
   listeners.forEach((l) => l());
+}
+
+/** 语言版本号：订阅型组件以它作依赖，语言切换时重新渲染（不依赖整树重挂载）。 */
+export function getLangTick(): number {
+  return langTick;
 }
 
 /** 订阅语言切换，返回退订函数（供 React Provider 使用）。 */

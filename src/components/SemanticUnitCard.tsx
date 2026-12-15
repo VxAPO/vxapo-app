@@ -2,6 +2,7 @@ import { memo } from "react";
 import { X } from "lucide-react";
 import type { Block } from "../lib/model";
 import { displayBandName, displayGroupLabel, t } from "../lib/i18n/core";
+import { useLang } from "../lib/i18n";
 import { BAND_LIMITS, semanticName, type BandPatch } from "../lib/blocks";
 import GainSlider from "./GainSlider";
 import NumInput from "./NumInput";
@@ -30,6 +31,7 @@ function SemanticUnitCard({
   onPatchBlock,
   onPatchBand,
 }: SemanticUnitCardProps) {
+  useLang();
   return (
     <>
       <div className="group-head">

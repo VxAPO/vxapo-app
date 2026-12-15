@@ -2,6 +2,7 @@ import { memo, useMemo, useState } from "react";
 import { TriangleAlert } from "lucide-react";
 import type { MigrationReport, StaleInstall } from "../lib/model";
 import { t } from "../lib/i18n/core";
+import { useLang } from "../lib/i18n";
 import ConfirmDialog from "./ConfirmDialog";
 
 interface StaleInstallBannerProps {
@@ -26,6 +27,7 @@ function StaleInstallBanner({
   onCleanup,
   onDone,
 }: StaleInstallBannerProps) {
+  useLang();
   const [confirmOpen, setConfirmOpen] = useState(false);
   // 候选集：优先命中当前选中设备；当前设备没有残留时回退到「全部命中」里优先级
   // 最高、配置最新的一条。Windows 重排端点 GUID 后老记录挂在**新**设备 GUID 上，

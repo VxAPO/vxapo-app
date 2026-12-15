@@ -4,6 +4,7 @@ import { usePresence } from "framer-motion";
 import { ChevronDown, Copy, Save, Trash2 } from "lucide-react";
 import { channelLabel } from "../lib/channels";
 import { t } from "../lib/i18n/core";
+import { useLang } from "../lib/i18n";
 import { snapPx } from "../lib/snap";
 import { useGlassRing } from "../hooks/useGlassRing";
 import { useEdgeTintLayer } from "../hooks/useEdgeTintLayer";
@@ -38,6 +39,7 @@ export default function SelectionToolbar({
   onSave,
   onDelete,
 }: SelectionToolbarProps) {
+  useLang();
   useGlassRing(toolbarRef);
   useEdgeTintLayer(toolbarRef);
 

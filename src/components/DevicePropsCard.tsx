@@ -1,6 +1,7 @@
 import { memo } from "react";
 import type { Device } from "../lib/model";
 import { t } from "../lib/i18n/core";
+import { useLang } from "../lib/i18n";
 import { fmtDb1 } from "../lib/format";
 
 interface DevicePropsCardProps {
@@ -20,6 +21,7 @@ function DevicePropsCard({
   channelCounts,
   onNormalize,
 }: DevicePropsCardProps) {
+  useLang();
   const canNormalize = Math.abs(peakGain) > 0.05;
   return (
     <div className="dev-props-card">

@@ -3,6 +3,7 @@ import * as Dialog from "@radix-ui/react-dialog";
 import { Plus, X } from "lucide-react";
 import type { Device } from "../lib/model";
 import { t } from "../lib/i18n/core";
+import { useLang } from "../lib/i18n";
 import VxSelect from "./VxSelect";
 import OverlayScrollbar from "./OverlayScrollbar";
 
@@ -23,6 +24,7 @@ function ImportDialog({
   onSelectDevice,
   onImport,
 }: ImportDialogProps) {
+  useLang();
   const [fileText, setFileText] = useState("");
   const [fileName, setFileName] = useState("");
   const [error, setError] = useState("");

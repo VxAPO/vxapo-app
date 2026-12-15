@@ -1,6 +1,7 @@
 import { memo, useLayoutEffect, useMemo, useRef } from "react";
 import type { Block } from "../lib/model";
 import { t } from "../lib/i18n/core";
+import { useLang } from "../lib/i18n";
 import { fmtDb1 } from "../lib/format";
 import { buildEvalFreqs, dbY, logX } from "../lib/curve";
 import { bandDbCached } from "../lib/rbj";
@@ -59,6 +60,7 @@ function CurvePlot({
   preampGainDb = 0,
   evalFreqs,
 }: CurvePlotProps) {
+  useLang();
   // 曲线路径始终按当前 curveW/blocks 重算，保证与网格/viewBox 完全一致，
   // 拖拽改宽度时不会出现"旧宽度的线配当前宽度网格"导致的越界。
   // 评估频点优先用调用方给的那一份：它与量程（yTop/yBottom）出自同一份快照，两者档位不会错开
