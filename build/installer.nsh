@@ -3,6 +3,7 @@
 # 下面 icacls 把 ProgramData 授权给 INTERACTIVE，标准用户才能改设备 config。
 # 安装页进度条由 progress.nsh 接管，各阶段用 0..1000 的千分比写总进度。
 !include "progress.nsh"
+!include "x64.nsh"
 
 # 紧邻 MUI_PAGE_INSTFILES 的 hook：给安装页挂 SHOW 回调，接管进度条控件。
 !macro customPageAfterChangeDir
@@ -63,6 +64,24 @@ Var vxapoHasOld
 !macro VXAPO_CLEAR_STALE_BAK
   IfFileExists "${VXAPO_DLL_BAK}" 0 +2
     Delete /REBOOTOK "${VXAPO_DLL_BAK}"
+!macroend
+
+# 注册/反注册 64 位驱动 DLL：32 位 NSIS 直接调 regsvr32 会解析到 SysWOW64 下的
+# 32 位版本，加载 64 位 DLL 失败；关闭 WOW64 文件系统重定向后解析到 System32 的
+# 64 位 regsvr32。退出码经 ExecToStack 取回，非 0 写入安装日志供排障。
+!macro VXAPO_REGSVR tag mode
+  ${DisableX64FSRedirection}
+  ${If} "${mode}" == "u"
+    nsExec::ExecToStack 'regsvr32 /s /u "${VXAPO_DLL}"'
+  ${Else}
+    nsExec::ExecToStack 'regsvr32 /s "${VXAPO_DLL}"'
+  ${EndIf}
+  Pop $R9 ; 返回码
+  Pop $R8 ; 输出
+  ${EnableX64FSRedirection}
+  StrCmp $R9 "0" vxapo_regsvr_ok_${tag}
+    DetailPrint "regsvr32 (${mode}) ${VXAPO_DLL} 退出码 $R9：$R8"
+  vxapo_regsvr_ok_${tag}:
 !macroend
 
 !ifndef BUILD_UNINSTALLER
@@ -137,8 +156,7 @@ FunctionEnd
   !insertmacro VXAPO_DELETE_BAK
   !insertmacro vxapoProgress 910
 
-  nsExec::Exec 'regsvr32 /s "${VXAPO_DLL}"'
-  Pop $R9
+  !insertmacro VXAPO_REGSVR install register
   !insertmacro vxapoProgress 930
 
   CreateDirectory "${VXAPO_DATA_ROOT}"
@@ -168,8 +186,7 @@ FunctionEnd
   nsExec::Exec 'taskkill /F /IM vxapo-cli.exe'
   Pop $R0
   !insertmacro VXAPO_RELEASE_DRIVER preuninstall
-  nsExec::Exec 'regsvr32 /s /u "${VXAPO_DLL}"'
-  Pop $R9
+  !insertmacro VXAPO_REGSVR uninstall u
   Call un.vxapoRenameDriver
   StrCmp $vxapoHasOld "1" 0 vxapo_un_done
     !insertmacro VXAPO_RESTART_AUDIO
