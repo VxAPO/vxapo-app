@@ -17,7 +17,7 @@ body,
 
 body {
   font-family: "Plus Jakarta Sans", "Microsoft YaHei UI", system-ui, sans-serif;
-  background: var(--surface-content);
+  background: var(--frame);
   color: var(--text-primary);
   overflow: hidden;
   user-select: none;
@@ -39,7 +39,7 @@ body {
 .content {
   flex: 1;
   overflow: hidden;
-  background: var(--surface-content);
+  background: var(--content);
   display: flex;
   flex-direction: column;
 }
