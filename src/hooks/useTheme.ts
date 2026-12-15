@@ -42,30 +42,36 @@ export function useTheme() {
 
   const themeApplied = theme === "system" ? (systemDark ? "dark" : "light") : theme;
 
+  // 应用 data-theme：首次挂载直接生效，之后带整页过渡。
   useLayoutEffect(() => {
     const root = document.documentElement;
-
-    // 首次挂载直接应用主题，不加过渡。
     if (prevAppliedRef.current === null) {
       root.dataset.theme = themeApplied;
       prevAppliedRef.current = themeApplied;
-      void setWindowTheme(theme);
       return;
     }
-
     if (prevAppliedRef.current === themeApplied) return;
-
-    // 先挂过渡类，再改 data-theme，让整页颜色同步渐变。
     root.classList.add("theme-transition");
     root.dataset.theme = themeApplied;
     prevAppliedRef.current = themeApplied;
-    void setWindowTheme(theme);
-
     window.clearTimeout(transitionTimerRef.current);
     transitionTimerRef.current = window.setTimeout(() => {
       root.classList.remove("theme-transition");
     }, THEME_TRANSITION_MS);
   }, [themeApplied]);
+
+  // 下发主进程：底色跟实际深浅走，模式落盘供下次启动。
+  useLayoutEffect(() => {
+    void setWindowTheme(theme, themeApplied === "dark");
+  }, [theme, themeApplied]);
+
+  useEffect(
+    () => () => {
+      window.clearTimeout(transitionTimerRef.current);
+      document.documentElement.classList.remove("theme-transition");
+    },
+    [],
+  );
 
   useEffect(() => {
     try {

@@ -25,3 +25,11 @@ export declare function persistTheme(
   themePath: string,
   mode: ThemeMode,
 ): void;
+
+export declare function systemUsesDarkMode(
+  spawnSyncImpl: (
+    command: string,
+    args: string[],
+    options: { windowsHide: boolean; encoding: "utf8" },
+  ) => { status: number | null; stdout: string | Buffer },
+): boolean;

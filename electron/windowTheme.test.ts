@@ -7,6 +7,7 @@ import {
   persistTheme,
   resolveDark,
   readStoredTheme,
+  systemUsesDarkMode,
   themeBackground,
 } from "./windowTheme.mjs";
 
@@ -97,5 +98,30 @@ describe("窗口初始底色", () => {
       mkdirSync() {},
     };
     expect(() => persistTheme(fs as never, { dirname: () => "x" }, "x/theme.txt", "dark")).not.toThrow();
+  });
+});
+
+describe("systemUsesDarkMode", () => {
+  const regOut = (value: string) => ({
+    status: 0,
+    stdout: `\r\nHKEY_CURRENT_USER\\Software\\Microsoft\\Windows\\CurrentVersion\\Themes\\Personalize\r\n    AppsUseLightTheme    REG_DWORD    ${value}\r\n\r\n`,
+  });
+
+  it("按 REG_DWORD 字段取值：0 为深色、1 为浅色", () => {
+    expect(systemUsesDarkMode(() => regOut("0x0"))).toBe(true);
+    expect(systemUsesDarkMode(() => regOut("0x1"))).toBe(false);
+  });
+
+  it("只按 AppsUseLightTheme 行匹配，不把别的 0x0/0x1 当结果", () => {
+    const out = {
+      status: 0,
+      stdout: "    OtherValue    REG_DWORD    0x0\r\n    AppsUseLightTheme    REG_DWORD    0x1\r\n",
+    };
+    expect(systemUsesDarkMode(() => out)).toBe(false);
+  });
+
+  it("reg 查询失败或输出不可解析时按浅色处理", () => {
+    expect(systemUsesDarkMode(() => ({ status: 1, stdout: "" }))).toBe(false);
+    expect(systemUsesDarkMode(() => ({ status: 0, stdout: "garbage" }))).toBe(false);
   });
 });

@@ -64,6 +64,30 @@ export function themeBackground(dark) {
 }
 
 /**
+ * 读系统深浅色：解析 reg query 输出里的 AppsUseLightTheme DWORD（0=深色，1=浅色）。
+ *
+ * 输出形如 `    AppsUseLightTheme    REG_DWORD    0x1`；按字段匹配取值，
+ * 不依赖整段文本的子串包含关系。读取失败按浅色处理。
+ */
+export function systemUsesDarkMode(spawnSyncImpl) {
+  const r = spawnSyncImpl(
+    "reg",
+    [
+      "query",
+      "HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Themes\\Personalize",
+      "/v",
+      "AppsUseLightTheme",
+    ],
+    { windowsHide: true, encoding: "utf8" },
+  );
+  if (r.status === 0 && r.stdout) {
+    const m = /AppsUseLightTheme\s+REG_DWORD\s+0x([0-9a-f]+)/i.exec(r.stdout);
+    if (m) return Number.parseInt(m[1], 16) === 0;
+  }
+  return false;
+}
+
+/**
  * 把主题模式落盘，供下次启动创建窗口时使用。
  *
  * 写入失败只影响下次启动的底色，本次窗口已经生效，因此吞掉异常。
