@@ -194,6 +194,10 @@ npm run electron:build       # Windows 发布构建，产出 dist-electron/ 下�
 npm run release              # 一键出安装包：driver + cli 重编 → 拷入 resources → 打包
 ```
 
+安装器进度条由 `build/progress.nsh` 接管为按总进度单调推进；`electron:build` 会先执行
+`scripts/patch-nsis-templates.mjs`，把阶段调用注入 `app-builder-lib` 的 NSIS 模板。该补丁按
+`app-builder-lib@26.15.3` 编写，升级 electron-builder 时同步更新脚本。
+
 ```bash
 npm test                     # vitest：TOML 往返 / 参数表一致性 / 预设库契约 / i18n 查表 / store 与输入组件行为
 npm run sync:driver-schema   # 用 driver 参数表重新生成 src/lib/effects.generated.ts
@@ -450,6 +454,11 @@ npm run build                # frontend build, output dist/
 npm run electron:build       # Windows release build, NSIS installer under dist-electron/
 npm run release              # one-shot installer: rebuild driver + cli, copy to resources, package
 ```
+
+The installer progress bar is driven by `build/progress.nsh` so it advances monotonically with the
+overall install progress. `electron:build` first runs `scripts/patch-nsis-templates.mjs`, which injects
+the phase calls into the `app-builder-lib` NSIS templates. The patch targets `app-builder-lib@26.15.3`;
+update the script together with electron-builder.
 
 ```bash
 npm test                     # vitest: TOML round trip, parameter-table consistency,
