@@ -1,5 +1,6 @@
 import { memo } from "react";
-import { Copy, Minus, SlidersHorizontal, Square, Tags, X } from "lucide-react";
+import { SlidersHorizontal, Tags } from "lucide-react";
+import { WindowGlyph } from "./WindowGlyph";
 import type { ViewMode } from "../lib/model";
 import { t } from "../lib/i18n/core";
 import { useLang } from "../lib/i18n";
@@ -63,13 +64,13 @@ function TopBar({
       </span>
       <span className="spacer" data-app-drag-region />
       <button className="pill winbtn" type="button" aria-label={t("minimize")} onClick={onMinimize}>
-        <Minus size={16} />
+        <WindowGlyph kind="minimize" />
       </button>
       <button className="pill winbtn" type="button" aria-label={isMax ? t("restore") : t("maximize")} onClick={onToggleMaximize}>
-        {isMax ? <Copy size={14} /> : <Square size={13} />}
+        <WindowGlyph kind={isMax ? "restore" : "maximize"} />
       </button>
       <button className="pill winbtn close" type="button" aria-label={t("close.window")} onClick={onClose}>
-        <X size={16} />
+        <WindowGlyph kind="close" />
       </button>
     </div>
   );
