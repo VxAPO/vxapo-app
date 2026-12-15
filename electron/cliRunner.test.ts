@@ -69,14 +69,14 @@ describe("runCliProcess", () => {
   });
 
   it("真实进程：超时后进程树被终止且不再存活", async () => {
+    // 真实超时用例：给足余量，避免并行测试时机器繁忙造成假失败
     const r = await runCliProcess({
       cli: process.execPath,
       args: ["-e", "setTimeout(() => {}, 30000)"],
-      timeoutMs: 300,
+      timeoutMs: 1500,
     });
     expect(r.timedOut).toBe(true);
-    await new Promise((res) => setTimeout(res, 300));
-    expect(processAlive(r.pid)).toBe(false);
+    await vi.waitFor(() => expect(processAlive(r.pid)).toBe(false), { timeout: 5000 });
   });
 });
 

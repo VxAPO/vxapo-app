@@ -39,3 +39,30 @@ describe("安装器 regsvr32", () => {
     expect(calls).toHaveLength(2);
   });
 });
+
+describe("安装器音频服务与驱动备份", () => {
+  it("sc stop/start Audiosrv 用 ExecToStack 取回退出码并写日志", () => {
+    const start = installer.indexOf("!macro VXAPO_RESTART_AUDIO");
+    const body = installer.slice(start, installer.indexOf("!macroend", start));
+    expect(body).toContain("nsExec::ExecToStack 'sc stop Audiosrv'");
+    expect(body).toContain("nsExec::ExecToStack 'sc start Audiosrv'");
+    expect(body).toContain("StrCmp $R0 \"0\" vxapo_audio_stop_ok");
+    expect(body).toContain("StrCmp $R0 \"0\" vxapo_audio_start_ok");
+    expect(body).toContain("DetailPrint");
+  });
+
+  it("旧驱动删除失败（登记重启后删除）写安装日志", () => {
+    const start = installer.indexOf("!macro VXAPO_DELETE_BAK");
+    const body = installer.slice(start, installer.indexOf("!macroend", start));
+    expect(body).toContain("Delete /REBOOTOK");
+    expect(body).toContain("DetailPrint");
+  });
+
+  it("customInstall 在 File 前检查驱动 DLL 存在", () => {
+    const start = installer.indexOf("!macro customInstall");
+    const body = installer.slice(start, installer.indexOf("!macroend", start));
+    const guard = body.indexOf("IfFileExists \"${PROJECT_DIR}\\resources\\vxapo_driver.dll\"");
+    expect(guard).toBeGreaterThan(-1);
+    expect(guard).toBeLessThan(body.indexOf("File \"/oname=vxapo_driver.dll\""));
+  });
+});

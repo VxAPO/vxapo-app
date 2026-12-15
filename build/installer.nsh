@@ -43,13 +43,21 @@ Var vxapoHasOld
 !macroend
 
 !macro VXAPO_RESTART_AUDIO
-  nsExec::Exec 'sc stop Audiosrv'
-  Pop $R0
+  nsExec::ExecToStack 'sc stop Audiosrv'
+  Pop $R0 ; 返回码
+  Pop $R1 ; 输出
+  StrCmp $R0 "0" vxapo_audio_stop_ok
+    DetailPrint "sc stop Audiosrv 退出码 $R0：$R1"
+  vxapo_audio_stop_ok:
   !ifndef BUILD_UNINSTALLER
     !insertmacro vxapoProgress 870
   !endif
-  nsExec::Exec 'sc start Audiosrv'
-  Pop $R0
+  nsExec::ExecToStack 'sc start Audiosrv'
+  Pop $R0 ; 返回码
+  Pop $R1 ; 输出
+  StrCmp $R0 "0" vxapo_audio_start_ok
+    DetailPrint "sc start Audiosrv 退出码 $R0：$R1"
+  vxapo_audio_start_ok:
   !ifndef BUILD_UNINSTALLER
     !insertmacro vxapoProgress 900
   !endif
@@ -59,6 +67,9 @@ Var vxapoHasOld
   Delete "${VXAPO_DLL_BAK}"
   IfFileExists "${VXAPO_DLL_BAK}" 0 +2
     Delete /REBOOTOK "${VXAPO_DLL_BAK}"
+  IfFileExists "${VXAPO_DLL_BAK}" 0 vxapo_bak_gone
+    DetailPrint "旧驱动 DLL 占用中，已登记重启后删除：${VXAPO_DLL_BAK}"
+  vxapo_bak_gone:
 !macroend
 
 !macro VXAPO_CLEAR_STALE_BAK
@@ -146,6 +157,10 @@ FunctionEnd
 !macro customInstall
   !insertmacro vxapoStatus 5
   !insertmacro vxapoProgress 840
+  IfFileExists "${PROJECT_DIR}\resources\vxapo_driver.dll" vxapo_dll_present
+    DetailPrint "缺少驱动 DLL：${PROJECT_DIR}\resources\vxapo_driver.dll（先执行 npm run release 准备资源）"
+    Abort "缺少 vxapo_driver.dll"
+  vxapo_dll_present:
   SetOutPath "$INSTDIR\resources"
   SetOverwrite on
   File "/oname=vxapo_driver.dll" "${PROJECT_DIR}\resources\vxapo_driver.dll"
