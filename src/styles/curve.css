@@ -359,53 +359,6 @@
 
 /* ── Radix 组件（shadcn 风格） ───────────────────────────── */
 
-.vx-switch-row {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  font-size: 12px;
-  color: var(--text-secondary);
-  cursor: pointer;
-}
-
-.vx-switch {
-  position: relative;
-  display: inline-flex;
-  align-items: center;
-  justify-content: flex-start;
-  box-sizing: border-box;
-  width: 28px;
-  height: 18px;
-  padding: 0;
-  border-radius: 9999px;
-  background: var(--track);
-  border: 1px solid var(--border);
-  transition:
-    background 0.15s ease,
-    border-color 0.15s ease;
-  flex: none;
-}
-
-.vx-switch[data-state="checked"] {
-  background: var(--brand);
-  border-color: var(--brand);
-}
-
-.vx-switch-thumb {
-  display: block;
-  width: 12px;
-  height: 12px;
-  border-radius: 50%;
-  background: var(--thumb);
-  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.25);
-  transform: translateX(2px);
-  transition: transform 0.15s ease;
-}
-
-.vx-switch[data-state="checked"] .vx-switch-thumb {
-  transform: translateX(14px);
-}
-
 .vx-select {
   display: inline-flex;
   align-items: center;
@@ -605,11 +558,6 @@
   color: var(--text-weak);
 }
 
-.vx-setting-value {
-  font-size: 12px;
-  color: var(--text-secondary);
-}
-
 /* 压暗层：opacity 与 blur 一起补间（blur 0 → 2px），退场反向。
    只补 opacity 的话，背后那层模糊第一帧就到位，观感是"先糊再暗"。 */
 @keyframes vx-overlay-in {
@@ -792,12 +740,6 @@
   box-shadow: var(--hover-shadow);
 }
 
-.drag-ghost {
-  background: var(--surface-inset);
-  border: 1px dashed var(--border-strong);
-  border-radius: 16px;
-}
-
 /* 拖拽中的原卡片就地变成占位槽：内容隐藏、虚线描边，
    由卡片自己留在网格流内占位，避免出现第二张卡把占位挤掉 */
 .drag-card.is-dragging {
@@ -937,10 +879,6 @@
   line-height: 1.6;
   color: var(--text-primary);
   margin: 0;
-}
-
-.uninstall-device-name {
-  font-weight: 700;
 }
 
 .uninstall-note {

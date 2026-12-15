@@ -38,12 +38,7 @@ export function applyRingAngles(el: HTMLElement): void {
   // 底部独立按左下圆角切线收敛，避免复用右上角造成不同宽卡手感不一
   const aMid = (Math.atan2(xEnd, yHalf) * 180) / Math.PI;
   const brEdge = 180 - aMid;
-  const blEdge = 180 + aMid;
-  const aBlFull = (Math.atan2(Math.max(1, xEnd - 13), yHalf) * 180) / Math.PI;
-  const fadeBlDeg = Math.max(0.15, aMid - aBlFull);
   el.style.setProperty("--ang-br-edge", `${brEdge.toFixed(2)}deg`);
-  el.style.setProperty("--ang-bl-edge", `${blEdge.toFixed(2)}deg`);
-  el.style.setProperty("--ring-fade-bl", `${fadeBlDeg.toFixed(2)}deg`);
 }
 
 /** 观察包裹元素尺寸，动态刷新环带四角角度。 */

@@ -176,21 +176,13 @@
   initial-value: #e3e7ee;
 }
 
-@property --tab-active {
-  syntax: '<color>';
-  inherits: true;
-  initial-value: #ffffff;
-}
-
 /* 环带染色 token：浅/深各一组，随主题插值 */
 @property --ring-g1 { syntax: '<number>'; inherits: true; initial-value: 0.3; }
 @property --ring-g2 { syntax: '<number>'; inherits: true; initial-value: 0.26; }
 @property --ring-s1 { syntax: '<number>'; inherits: true; initial-value: 0.32; }
-@property --ring-s2 { syntax: '<number>'; inherits: true; initial-value: 0.28; }
 @property --ring-l  { syntax: '<number>'; inherits: true; initial-value: 0.08; }
 @property --ring-r  { syntax: '<number>'; inherits: true; initial-value: 0.04; }
 @property --ring-t  { syntax: '<number>'; inherits: true; initial-value: 0.3; }
-@property --ring-m  { syntax: '<number>'; inherits: true; initial-value: 0.22; }
 @property --ring-b  { syntax: '<number>'; inherits: true; initial-value: 0.22; }
 @property --ring-base { syntax: '<color>'; inherits: true; initial-value: rgba(255, 255, 255, 0); }
 @property --edge-shade { syntax: '<color>'; inherits: true; initial-value: rgba(15, 23, 42, 0.9); }
@@ -291,7 +283,6 @@
   --scrollbar-hover: #4f5358;
   --disabled-fill: #32363b;
   --tab-inactive: #2f3135;
-  --tab-active: #45474c;
   --tab-active-bg: #45474c;
   --ring-g1: 0.16;
   --ring-g2: 0.09;
@@ -336,16 +327,13 @@
     --scrollbar-hover 0.35s cubic-bezier(0.4, 0, 0.2, 1),
     --disabled-fill 0.35s cubic-bezier(0.4, 0, 0.2, 1),
     --tab-inactive 0.35s cubic-bezier(0.4, 0, 0.2, 1),
-    --tab-active 0.35s cubic-bezier(0.4, 0, 0.2, 1),
     --tab-active-bg 0.35s cubic-bezier(0.4, 0, 0.2, 1),
     --ring-g1 0.35s cubic-bezier(0.4, 0, 0.2, 1),
     --ring-g2 0.35s cubic-bezier(0.4, 0, 0.2, 1),
     --ring-s1 0.35s cubic-bezier(0.4, 0, 0.2, 1),
-    --ring-s2 0.35s cubic-bezier(0.4, 0, 0.2, 1),
     --ring-l 0.35s cubic-bezier(0.4, 0, 0.2, 1),
     --ring-r 0.35s cubic-bezier(0.4, 0, 0.2, 1),
     --ring-t 0.35s cubic-bezier(0.4, 0, 0.2, 1),
-    --ring-m 0.35s cubic-bezier(0.4, 0, 0.2, 1),
     --ring-b 0.35s cubic-bezier(0.4, 0, 0.2, 1),
     --ring-base 0.35s cubic-bezier(0.4, 0, 0.2, 1),
     --edge-shade 0.35s cubic-bezier(0.4, 0, 0.2, 1);
