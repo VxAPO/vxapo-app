@@ -48,15 +48,30 @@ const bez = (a: number, b: number, t: number) => {
 export function collapseEase(t: number): number {
   if (t <= 0) return 0;
   if (t >= 1) return 1;
+  // 先牛顿迭代求解 bezierX(x) = t；导数接近 0 或迭代不收敛时退回二分
   let x = t;
+  let converged = false;
   for (let i = 0; i < 8; i++) {
     const dx = bez(EASE_P1.x, EASE_P2.x, x) - t;
-    if (Math.abs(dx) < 1e-5) break;
-    const d = 3 * (1 - x) * (1 - x) * EASE_P1.x +
+    if (Math.abs(dx) < 1e-6) {
+      converged = true;
+      break;
+    }
+    const d =
+      3 * (1 - x) * (1 - x) * EASE_P1.x +
       6 * (1 - x) * x * (EASE_P2.x - EASE_P1.x) +
       3 * x * x * (1 - EASE_P2.x);
     if (d < 1e-6) break;
     x = Math.min(1, Math.max(0, x - dx / d));
+  }
+  if (!converged) {
+    let lo = 0;
+    let hi = 1;
+    for (let i = 0; i < 32; i++) {
+      x = (lo + hi) / 2;
+      if (bez(EASE_P1.x, EASE_P2.x, x) < t) lo = x;
+      else hi = x;
+    }
   }
   return bez(EASE_P1.y, EASE_P2.y, x);
 }
