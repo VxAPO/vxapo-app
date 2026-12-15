@@ -103,9 +103,8 @@ interface ConfigStore {
   /** 编辑/保存序号：markDirty 与每次写盘开始各递增一次。写盘完成时序号未再变化
    *  才清脏；轮询响应按发起时的序号比对，不一致即丢弃，避免旧文本覆盖刚保存的编辑。 */
   saveSeq: { current: number };
-  /** 请求序号：切设备/重载时作废旧请求（等价原 effect 的 alive 标记）。 */
+  /** 请求序号：切设备/重载时作废旧请求。 */
   loadSeq: number;
-  tuningSeq: number;
 
   setErrorSink(sink: ((msg: string) => void) | null): void;
   setNotifySink(sink: ((msg: string) => void) | null): void;
@@ -181,7 +180,6 @@ export const useConfigStore = create<ConfigStore>((set, get) => ({
   saveTimer: { id: undefined },
   saveSeq: { current: 0 },
   loadSeq: 0,
-  tuningSeq: 0,
 
   setErrorSink(sink) {
     set({ errorSink: sink });
@@ -372,14 +370,12 @@ export const useConfigStore = create<ConfigStore>((set, get) => ({
   initDeviceTuning() {
     const { inputs, initReq } = get();
     if (inputs.deviceGuids.length === 0) return;
-    const seq = get().tuningSeq + 1;
-    set({ tuningSeq: seq });
     for (const guid of inputs.deviceGuids) {
       if (initReq.current.has(guid)) continue;
       initReq.current.add(guid);
       readConfig(guid)
         .then((text) => {
-          if (get().tuningSeq !== seq) return;
+          initReq.current.delete(guid);
           const parsed = parseConfigWithTail(text);
           set((s) => ({
             tuningMap:
@@ -389,13 +385,8 @@ export const useConfigStore = create<ConfigStore>((set, get) => ({
           }));
         })
         .catch(() => {
-          if (get().tuningSeq !== seq) return;
-          set((s) => ({
-            tuningMap:
-              s.tuningMap[guid] !== undefined
-                ? s.tuningMap
-                : { ...s.tuningMap, [guid]: false },
-          }));
+          // 读取失败不写死启用状态：下次设备列表变化或刷新时重试。
+          initReq.current.delete(guid);
         });
     }
   },

@@ -95,7 +95,6 @@ function resetStore(): void {
     saveTimer: { id: undefined },
     saveSeq: { current: 0 },
     loadSeq: 0,
-    tuningSeq: 0,
   });
 }
 
@@ -833,5 +832,36 @@ describe("writeConfigSafe", () => {
     expect(api.repairStaleAcl).toHaveBeenCalledTimes(1);
     await expect(useConfigStore.getState().writeConfigSafe("A", "x")).rejects.toThrow();
     expect(api.repairStaleAcl).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("initDeviceTuning", () => {
+  it("设备列表扩展后不丢弃已在途的设备读取结果", async () => {
+    const deferred = new Map<string, (v: string) => void>();
+    vi.mocked(api.readConfig).mockImplementation(
+      (guid: string) => new Promise<string>((r) => deferred.set(guid, r)),
+    );
+    setInputs({ deviceGuids: ["A"] });
+    useConfigStore.getState().initDeviceTuning();
+    // 设备列表变为 [A, B] 并再次触发初始化
+    setInputs({ deviceGuids: ["A", "B"] });
+    useConfigStore.getState().initDeviceTuning();
+    deferred.get("A")!(cfgText(123, false));
+    deferred.get("B")!(cfgText(456, true));
+    await vi.waitFor(() => expect(useConfigStore.getState().tuningMap.B).toBe(true));
+    expect(useConfigStore.getState().tuningMap.A).toBe(false);
+  });
+
+  it("读取失败不写死 false，后续触发时重试", async () => {
+    vi.mocked(api.readConfig).mockRejectedValueOnce(new Error("boom"));
+    setInputs({ deviceGuids: ["A"] });
+    useConfigStore.getState().initDeviceTuning();
+    await vi.waitFor(() => expect(useConfigStore.getState().initReq.current.has("A")).toBe(false));
+    expect(api.readConfig).toHaveBeenCalledTimes(1);
+    expect(useConfigStore.getState().tuningMap.A).toBeUndefined();
+    vi.mocked(api.readConfig).mockResolvedValueOnce(cfgText(123, false));
+    useConfigStore.getState().initDeviceTuning();
+    await vi.waitFor(() => expect(useConfigStore.getState().tuningMap.A).toBe(false));
+    expect(api.readConfig).toHaveBeenCalledTimes(2);
   });
 });
