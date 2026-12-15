@@ -208,3 +208,33 @@ describe("deviceStore.load 轮询与 stale 同步", () => {
     expect(useDeviceStore.getState().staleInstalls).toBe(prev); // 引用不变 = 未被清空
   });
 });
+
+describe("deviceStore 错误条清理", () => {
+  it("轮询一次失败后再次成功会清空错误条（调音区不因瞬时失败永久隐藏）", async () => {
+    const errorSink = vi.fn();
+    useDeviceStore.setState({ errorSink });
+    vi.mocked(api.listDevices).mockRejectedValueOnce(new Error("E_TIMEOUT: 超时"));
+    await useDeviceStore.getState().load(false);
+    expect(errorSink).toHaveBeenLastCalledWith(expect.stringContaining("E_TIMEOUT"));
+
+    vi.mocked(api.listDevices).mockResolvedValue([dev("A")]);
+    await useDeviceStore.getState().load(false);
+    expect(errorSink).toHaveBeenLastCalledWith("");
+  });
+
+  it("首次加载成功后清空错误条", async () => {
+    const errorSink = vi.fn();
+    useDeviceStore.setState({ errorSink });
+    vi.mocked(api.listDevices).mockResolvedValue([dev("A")]);
+    await useDeviceStore.getState().load(true);
+    expect(errorSink).toHaveBeenLastCalledWith("");
+  });
+
+  it("refresh 成功后清空错误条", async () => {
+    const errorSink = vi.fn();
+    useDeviceStore.setState({ errorSink });
+    vi.mocked(api.listDevices).mockResolvedValue([dev("A")]);
+    await useDeviceStore.getState().refresh();
+    expect(errorSink).toHaveBeenLastCalledWith("");
+  });
+});

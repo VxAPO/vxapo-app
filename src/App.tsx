@@ -543,7 +543,6 @@ export default function App() {
               onPointerCancel={onBodyPointerUp}
             >
               {loadErr && <div className="hint-row show err">{loadErr}</div>}
-            {!loadErr && (
               <ViewStage
                 view={view}
                 stageWarm={stageWarm}
@@ -564,7 +563,6 @@ export default function App() {
                 onChannelChange={handleChannelChange}
                 onStageAnimationComplete={handleStageAnimationComplete}
               />
-            )}
 
             <AnimatePresence mode="wait" initial={false}>
               {selGeom && selectedIds.length > 0 && !toolbarHidden && selGeomReady && !marqueeToolbarSuppressed && (

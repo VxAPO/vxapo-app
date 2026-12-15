@@ -109,6 +109,7 @@ export const useDeviceStore = create<DeviceStore>((set, get) => ({
         // 只靠 60s 兜底会让横幅对着已拔出的端点停一分钟（实测反馈）。
         // 稳态（列表不变）仍是每轮单 spawn，只有变化那一拍多补一次。
         if (get().devices !== prev) void get().loadStale();
+        get().errorSink?.("");
         return;
       }
       let [devRes, staleRes] = await Promise.allSettled([listDevices(), listStaleInstalls()]);
@@ -168,6 +169,7 @@ export const useDeviceStore = create<DeviceStore>((set, get) => ({
       set((s) => ({
         staleInstalls: staleListsEqual(s.staleInstalls, nextStale) ? s.staleInstalls : nextStale,
       }));
+      get().errorSink?.("");
     } catch (e: unknown) {
       get().errorSink?.(friendlyError(e));
     } finally {
@@ -196,6 +198,7 @@ export const useDeviceStore = create<DeviceStore>((set, get) => ({
       ]);
       applyDevices(set, ds);
       set({ staleInstalls: stale });
+      get().errorSink?.("");
     } catch (e: unknown) {
       get().errorSink?.(friendlyError(e));
     }
