@@ -12,7 +12,8 @@
 - 主进程在 `electron/`，入口 `electron/main.mjs`；preload 为 `electron/preload.cjs`。
 - 随包二进制在 `resources/`（`vxapo-cli.exe`、`vxapo_driver.dll`），图标在 `icons/`。
   两个目录的内容由 `npm run release` 从 driver 与 cli 的构建产物拷入，本身不入库。
-- 安装器脚本在 `build/installer.nsh`，由 electron-builder 通过 `buildResources` 引入。
+- 安装器脚本在 `build/installer.nsh`（阶段钩子与进度映射）与 `build/progress.nsh`（安装页进度条控制），由 electron-builder 通过 `buildResources` 引入。
+- `npm run electron:build` 先运行 `scripts/patch-nsis-templates.mjs`，向 `app-builder-lib` 的 NSIS 模板注入进度阶段调用；补丁按 `app-builder-lib@26.15.3` 编写，升级 electron-builder 时同步更新脚本。
 
 本仓不含 Rust 代码，也没有 Cargo 包。
 
@@ -57,6 +58,8 @@ npm run build            # tsc + vite build，产出 dist/
 npm run electron:build   # 再打 NSIS 安装包，产出 dist-electron/
 npm run release          # driver + cli 重编 → 拷入 resources/ → 打包
 ```
+
+直接运行 `electron-builder` 会跳过模板补丁：安装仍可完成且进度不回退，但 `installApplicationFiles` 内部没有阶段调用，进度会在 60% 附近停到收尾。进度条改动统一经 `npm run electron:build` 或 `npm run release` 构建。
 
 ---
 
