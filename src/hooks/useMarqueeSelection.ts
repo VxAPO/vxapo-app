@@ -3,6 +3,16 @@ import type { Block, ViewMode } from "../lib/model";
 import { channelLabel } from "../lib/channels";
 import { snapPx } from "../lib/snap";
 import { t } from "../lib/i18n/core";
+import {
+  collectMarquee,
+  contentPoint,
+  markLiveSelection,
+  measureSelectionGeom,
+  TOOLBAR_TARGET_SETTLE_MS,
+  toolbarTargetFor,
+  toolbarTargetFromGeom,
+  type SelectionGeom,
+} from "../lib/marqueeGeometry";
 
 interface UseMarqueeSelectionOptions {
   bodyRef: React.RefObject<HTMLDivElement | null>;
@@ -21,11 +31,6 @@ interface UseMarqueeSelectionOptions {
 }
 
 /**
- * 工具栏目标的"停留防抖"（ms）：拖动期目标一变就重置定时器，
- * 只有"框住的卡连续 100ms 没变"才采纳一次。用于滤掉卡片入框次序造成的中间态。
- */
-const TOOLBAR_TARGET_SETTLE_MS = 50;
-/**
  * 飞行时长随**距离**缩放（与视图收窄"260ms + 2ms/px、上限 800ms"同思路）：
  * 固定 480ms 的问题是：远距离在 480ms 内冲完（加速太快、刹车太猛），
  * 近距离也用掉 480ms（离近了停得太慢）。
@@ -36,9 +41,6 @@ const TOOLBAR_FLIGHT_BASE_MS = 300;
 const TOOLBAR_FLIGHT_PER_PX = 0.5;
 const TOOLBAR_FLIGHT_MAX_MS = 560;
 const TOOLBAR_FLIGHT_EASE_POW = 2.6;
-/** 工具栏与选中范围的间距、与容器边的留白 */
-const TOOLBAR_GAP = 10;
-const TOOLBAR_EDGE = 8;
 
 /** 框选（marquee）、选中态、复制/删除与选中工具栏几何。 */
 export function useMarqueeSelection({
@@ -62,13 +64,7 @@ export function useMarqueeSelection({
     x2: number;
     y2: number;
   } | null>(null);
-  const [selGeom, setSelGeom] = useState<{
-    cx: number;
-    minY: number;
-    maxY: number;
-    bodyW: number;
-    bodyH: number;
-  } | null>(null);
+  const [selGeom, setSelGeom] = useState<SelectionGeom | null>(null);
   // 几何就绪门闩：视图切换后置 false，必须等几何按当前视图重测完成才允许
   // 浮窗出现，避免浮窗带着旧/兜底几何先挂载、再飞过去（淡入时机随机）。
   const [selGeomReady, setSelGeomReady] = useState(true);
@@ -116,37 +112,6 @@ export function useMarqueeSelection({
   /** 拖动期的"停留防抖"目标（见 TOOLBAR_TARGET_SETTLE_MS） */
   const liveTargetRef = useRef<{ x: number; y: number } | null>(null);
   const liveTargetTimerRef = useRef(0);
-
-  /** 按选中范围包围盒算工具栏目标位置（React 路径与拖动实时路径共用同一套规则） */
-  const toolbarTargetFor = useCallback(
-    (
-      minX: number,
-      maxX: number,
-      minY: number,
-      maxY: number,
-      bodyW: number,
-      bodyH: number,
-    ) => {
-      const cx = (minX + maxX) / 2;
-      const x = snapPx(
-        Math.max(
-          TOOLBAR_EDGE + toolbarW / 2,
-          Math.min(cx, bodyW - TOOLBAR_EDGE - toolbarW / 2),
-        ),
-      );
-      const belowY = maxY + TOOLBAR_GAP;
-      const aboveY = minY - toolbarH - TOOLBAR_GAP;
-      const rawY = belowY + toolbarH + 8 <= bodyH ? belowY : aboveY;
-      const y = snapPx(
-        Math.max(
-          TOOLBAR_EDGE,
-          Math.min(rawY, bodyH - toolbarH - TOOLBAR_EDGE),
-        ),
-      );
-      return { x, y };
-    },
-    [toolbarH, toolbarW],
-  );
 
   /**
    * 启动一段飞行：从"当前实际位置"沿二次贝塞尔飞到最新目标，easeOutQuart、400ms。
@@ -313,11 +278,9 @@ export function useMarqueeSelection({
     } catch {
       /* 捕获失败继续走元素事件 */
     }
-    const rect = body.getBoundingClientRect();
     // marquee/toolbar 是 .tuning-scroll 的绝对定位子元素，会随内容滚动，
     // 因此坐标必须换算到滚动内容坐标系（可视坐标 + scrollTop/Left）。
-    const x = e.clientX - rect.left + body.scrollLeft;
-    const y = e.clientY - rect.top + body.scrollTop;
+    const { x, y } = contentPoint(body, e.clientX, e.clientY);
     window.cancelAnimationFrame(marqueeRafRef.current);
     marqueeRafRef.current = 0;
     pendingMarqueeRef.current = null;
@@ -326,66 +289,12 @@ export function useMarqueeSelection({
     setMarquee({ x1: x, y1: y, x2: x, y2: y });
   };
 
-  /**
-   * 框选命中：返回命中的卡片 id **以及它们的包围盒**（内容坐标系）。
-   *
-   * 包围盒必须由**卡片**算：矩形跟着鼠标走，而工具栏落点
-   * 要对齐的是"选中卡片的宽高范围"。矩形中心与卡片包围盒两套目标会互相打架，
-   * 工具栏于是在两者之间来回被拽。
-   */
-  const collectMarquee = (
-    m: { x1: number; y1: number; x2: number; y2: number },
-    body: HTMLElement,
-  ): {
-    ids: string[];
-    box: { minX: number; maxX: number; minY: number; maxY: number } | null;
-  } => {
-    const rect = body.getBoundingClientRect();
-    const x1 = Math.min(m.x1, m.x2) - body.scrollLeft;
-    const x2 = Math.max(m.x1, m.x2) - body.scrollLeft;
-    const y1 = Math.min(m.y1, m.y2) - body.scrollTop;
-    const y2 = Math.max(m.y1, m.y2) - body.scrollTop;
-    if (x2 - x1 < 4 && y2 - y1 < 4) return { ids: [], box: null }; // 点空白：空选择
-    const ids: string[] = [];
-    let minX = Infinity;
-    let maxX = -Infinity;
-    let minY = Infinity;
-    let maxY = -Infinity;
-    // 只扫当前视图 stage；切视图动画期间旧 stage 可能仍挂在 DOM 里，
-    // 全 body 扫描会把退场卡也框进来。
-    const scope = body.querySelector<HTMLElement>(
-      `[data-view="${viewRef.current}"]`,
-    ) ?? body;
-    scope.querySelectorAll<HTMLElement>("[data-dnd-id]").forEach((el) => {
-      if (el.dataset.dndGroup === "effects") return;
-      const r = el.getBoundingClientRect();
-      const rx = r.left - rect.left;
-      const ry = r.top - rect.top;
-      if (rx < x2 && rx + r.width > x1 && ry < y2 && ry + r.height > y1) {
-        const id = el.dataset.dndId;
-        if (id) {
-          ids.push(id);
-          minX = Math.min(minX, rx + body.scrollLeft);
-          maxX = Math.max(maxX, rx + r.width + body.scrollLeft);
-          minY = Math.min(minY, ry + body.scrollTop);
-          maxY = Math.max(maxY, ry + r.height + body.scrollTop);
-        }
-      }
-    });
-    return {
-      ids,
-      box: ids.length ? { minX, maxX, minY, maxY } : null,
-    };
-  };
-
   const onBodyPointerMove = (e: React.PointerEvent<HTMLDivElement>) => {
     lastClientRef.current = { x: e.clientX, y: e.clientY };
     const s = marqueeStartRef.current;
     const body = bodyRef.current;
     if (!s || !body) return;
-    const rect = body.getBoundingClientRect();
-    const x = e.clientX - rect.left + body.scrollLeft;
-    const y = e.clientY - rect.top + body.scrollTop;
+    const { x, y } = contentPoint(body, e.clientX, e.clientY);
     pendingMarqueeRef.current = { x1: s.x, y1: s.y, x2: x, y2: y };
     armMarqueeFrame();
   };
@@ -401,18 +310,12 @@ export function useMarqueeSelection({
         // 实时框选：拖动过程中同步高亮被框住的卡片
         const body = bodyRef.current;
         if (body) {
-          const hit = collectMarquee(m, body);
+          const hit = collectMarquee(m, body, viewRef.current);
           const next = hit.ids;
           // 实时高亮直接改 DOM class，避免每帧触发 React 重渲；
           // React 状态低频提交，松手再最终同步一次。
           const liveSet = new Set(next);
-          const scope = body.querySelector<HTMLElement>(
-            `[data-view="${viewRef.current}"]`,
-          ) ?? body;
-          scope.querySelectorAll<HTMLElement>("[data-dnd-id]").forEach((el) => {
-            const id = el.dataset.dndId;
-            el.classList.toggle("is-selected", !!id && liveSet.has(id));
-          });
+          markLiveSelection(body, viewRef.current, liveSet);
           const now = performance.now();
           if (now - lastLiveCommitRef.current > 90) {
             lastLiveCommitRef.current = now;
@@ -439,6 +342,8 @@ export function useMarqueeSelection({
               hit.box.maxY,
               body.clientWidth,
               body.scrollHeight,
+              toolbarW,
+              toolbarH,
             );
             window.clearTimeout(liveTargetTimerRef.current);
             liveTargetTimerRef.current = window.setTimeout(() => {
@@ -463,12 +368,12 @@ export function useMarqueeSelection({
       const s = marqueeStartRef.current;
       if (!s) return;
       const c = lastClientRef.current;
-      const rect = body.getBoundingClientRect();
+      const p = contentPoint(body, c.x, c.y);
       pendingMarqueeRef.current = {
         x1: s.x,
         y1: s.y,
-        x2: c.x - rect.left + body.scrollLeft,
-        y2: c.y - rect.top + body.scrollTop,
+        x2: p.x,
+        y2: p.y,
       };
       armMarqueeRef.current();
     };
@@ -496,7 +401,7 @@ export function useMarqueeSelection({
     setMarquee(null);
     if (!s || !body || !m) return;
     // 实时框选期间已同步；抬手用最终矩形收尾（点空白时 helper 返回空 = 清空选择）
-    const hit = collectMarquee(m, body);
+    const hit = collectMarquee(m, body, viewRef.current);
     setSelectedIds(hit.ids);
     /**
      * 抬手时**必须**用最终命中集合再写一次目标。
@@ -521,6 +426,8 @@ export function useMarqueeSelection({
           hit.box.maxY,
           body.clientWidth,
           body.scrollHeight,
+          toolbarW,
+          toolbarH,
         ),
       );
     }
@@ -621,70 +528,16 @@ export function useMarqueeSelection({
       setSelGeomReady(true);
       return;
     }
-    const rect = body.getBoundingClientRect();
-    const contentH = body.scrollHeight;
-    // 视图切换时 AnimatePresence 可能同时保留退场/进场两个 view-stage；
-    // 必须只在当前 view-stage 内测量，否则会量到退场卡片的位置。
-    const stage = body.querySelector<HTMLElement>(`[data-view="${viewRef.current}"]`);
-    const els = stage
-      ? selectedIds
-          .map((id) => stage.querySelector<HTMLElement>(`[data-dnd-id="${id}"]`))
-          .filter((el): el is HTMLElement => !!el)
-      : [];
-    if (!els.length) {
-      // 视图切换/通道过滤动画期间选中卡片可能暂不可见：先给一个可见的默认几何，
-      // 动画结束后的延迟重测会把浮窗移到正确位置，避免 selGeom 为 null 导致浮窗不显示
-      setSelGeom({
-        cx: rect.width / 2 + body.scrollLeft,
-        minY: Math.round(rect.height * 0.3 + body.scrollTop),
-        maxY: Math.round(rect.height * 0.35 + body.scrollTop),
-        bodyW: rect.width,
-        bodyH: contentH,
-      });
-      setSelGeomReady(true);
-      return;
-    }
-    let minX = Infinity;
-    let maxX = -Infinity;
-    let minY = Infinity;
-    let maxY = -Infinity;
-    for (const el of els) {
-      const r = el.getBoundingClientRect();
-      const x = r.left - rect.left + body.scrollLeft;
-      const y = r.top - rect.top + body.scrollTop;
-      minX = Math.min(minX, x);
-      maxX = Math.max(maxX, x + r.width);
-      minY = Math.min(minY, y);
-      maxY = Math.max(maxY, y + r.height);
-    }
-    setSelGeom({
-      cx: (minX + maxX) / 2,
-      minY,
-      maxY,
-      bodyW: rect.width,
-      bodyH: contentH,
-    });
+    setSelGeom(measureSelectionGeom(body, selectedIds, viewRef.current));
     setSelGeomReady(true);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [selectedIds, blocks, selGeomTick]);
 
   // 工具栏目标位置（选中范围变化后用于飞行）
-  const toolbarTarget = useMemo(() => {
-    if (!selGeom) return null;
-    const gap = 10;
-    const x = snapPx(
-      Math.max(
-        8 + toolbarW / 2,
-        Math.min(selGeom.cx, selGeom.bodyW - 8 - toolbarW / 2),
-      ),
-    );
-    // 优先放在选中卡片下方；下方空间不足则放到上方，确保不覆盖选中范围且不超出容器
-    const belowY = selGeom.maxY + gap;
-    const aboveY = selGeom.minY - toolbarH - gap;
-    const rawY = belowY + toolbarH + 8 <= selGeom.bodyH ? belowY : aboveY;
-    const y = snapPx(Math.max(8, Math.min(rawY, selGeom.bodyH - toolbarH - 8)));
-    return { x, y };
-  }, [selGeom, toolbarH, toolbarW]);
+  const toolbarTarget = useMemo(
+    () => (selGeom ? toolbarTargetFromGeom(selGeom, toolbarW, toolbarH) : null),
+    [selGeom, toolbarH, toolbarW],
+  );
 
   /**
    * 目标位置来自 React 的那条通路：选中集合/尺寸变化时更新目标。
