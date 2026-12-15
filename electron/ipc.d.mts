@@ -55,10 +55,8 @@ export interface IpcDeps {
     unmaximize(): void;
     minimize(): void;
     close(): void;
-    setBackgroundColor(color: string): void;
     webContents: { send(channel: string, payload: unknown): void };
   } | null;
-  systemUsesDarkMode(): boolean;
   cliPath(): string;
   runCli(cli: string, args: string[], tag: string, opts?: { elevate?: boolean }): Promise<string>;
   runCliWithEvents(

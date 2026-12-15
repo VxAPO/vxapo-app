@@ -21,6 +21,7 @@ import { useTheme } from "./hooks/useTheme";
 import { t } from "./lib/i18n/core";
 import { useWindowControls } from "./hooks/useWindowControls";
 import OverlayScrollbar from "./components/OverlayScrollbar";
+import RootStartupLoading from "./components/RootStartupLoading";
 import { useChannelState } from "./hooks/useChannelState";
 import { useGlassRing } from "./hooks/useGlassRing";
 import { useEdgeTintLayer } from "./hooks/useEdgeTintLayer";
@@ -443,6 +444,9 @@ export default function App() {
     () => channelNames.map((c) => channelBandCounts[c] ?? 0),
     [channelNames, channelBandCounts],
   );
+  if (loading) {
+    return <RootStartupLoading />;
+  }
   return (
     <div className="app-shell-new">
       <TopBar
@@ -459,27 +463,20 @@ export default function App() {
       />
 
       <div className="main">
-        {loading ? (
-          <>
-            <aside className="sidebar app-loading-sidebar" />
-            <main className="content app-loading-content" />
-          </>
-        ) : (
-          <>
-            <Sidebar
-              side={side}
-              onSideChange={setSide}
-              customPresets={customPresets}
-              usedPresets={usedPresetList}
-              onApplyPreset={handleApplyPreset}
-              onDeletePreset={setDeletePresetTarget}
-              onToggleChannel={toggleChannel}
-            />
+        <Sidebar
+          side={side}
+          onSideChange={setSide}
+          customPresets={customPresets}
+          usedPresets={usedPresetList}
+          onApplyPreset={handleApplyPreset}
+          onDeletePreset={setDeletePresetTarget}
+          onToggleChannel={toggleChannel}
+        />
 
-            <main
-              className={`content${installedDevices.length === 0 ? " is-empty" : ""}`}
-              ref={setContentNode}
-            >
+        <main
+          className={`content${installedDevices.length === 0 ? " is-empty" : ""}`}
+          ref={setContentNode}
+        >
           <DeviceTabs
             devices={installedDevices}
             selectedGuid={selectedGuid}
@@ -613,9 +610,7 @@ export default function App() {
               morph={viewMorph}
             />
           </div>
-            </main>
-          </>
-        )}
+        </main>
       </div>
 
       <AppOverlays

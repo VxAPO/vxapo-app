@@ -41,7 +41,6 @@ function makeWindow() {
     destroyed: false,
     visible: false,
     maximized: false,
-    bg: null as string | null,
     sent,
     isDestroyed() {
       return this.destroyed;
@@ -63,9 +62,6 @@ function makeWindow() {
     },
     minimize: vi.fn(),
     close: vi.fn(),
-    setBackgroundColor(c: string) {
-      this.bg = c;
-    },
     webContents: { send: (ch: string, payload: unknown) => sent.push([ch, payload]) },
   };
   return win;
@@ -98,7 +94,6 @@ function setup(
       fsImpl.writeFileSync(target, content),
     configRevision: () => "rev1",
     getWindow: () => win,
-    systemUsesDarkMode: () => false,
     cliPath: () => "vxapo-cli.exe",
     runCli: vi.fn(async () => "[]"),
     runCliWithEvents: vi.fn(async () => ""),
@@ -181,13 +176,11 @@ describe("export_config / save_dialog / open_in_explorer 路径校验", () => {
 });
 
 describe("窗口守卫与主题", () => {
-  it("窗口已销毁时 set_theme / app_ready / 窗口控制不抛错", () => {
+  it("窗口已销毁时 set_theme / 窗口控制不抛错", () => {
     const win = makeWindow();
     win.destroyed = true;
     const { handlers, fs } = setup({ win });
     expect(() => handlers.set_theme({ mode: "dark", dark: true })).not.toThrow();
-    expect(win.bg).toBeNull();
-    expect(handlers.app_ready()).toBeNull();
     expect(handlers.win_is_maximized()).toBe(false);
     expect(handlers.win_toggle_maximize()).toBe(false);
     expect(() => handlers.win_minimize()).not.toThrow();
@@ -195,12 +188,14 @@ describe("窗口守卫与主题", () => {
     expect(fs.files.get("C:\\Users\\u\\theme.txt")).toBe("dark");
   });
 
-  it("set_theme 优先采用渲染层给出的 dark，缺省才回退系统设置", () => {
-    const { handlers, win } = setup({ deps: { systemUsesDarkMode: () => true } });
-    handlers.set_theme({ mode: "system", dark: false });
-    expect(win?.bg).toBe("#f0f3f6");
-    handlers.set_theme({ mode: "system" });
-    expect(win?.bg).toBe("#16181b");
+  it("set_theme 同步系统主题源并落盘", () => {
+    const { handlers, fs, deps } = setup();
+    handlers.set_theme({ mode: "dark", dark: true });
+    expect(deps.nativeTheme.themeSource).toBe("dark");
+    expect(fs.files.get("C:\\Users\\u\\theme.txt")).toBe("dark");
+    handlers.set_theme({ mode: "light", dark: false });
+    expect(deps.nativeTheme.themeSource).toBe("light");
+    expect(fs.files.get("C:\\Users\\u\\theme.txt")).toBe("light");
   });
 
   it("窗口为 null 时窗口控制与 install_device 进度发送安全返回", async () => {

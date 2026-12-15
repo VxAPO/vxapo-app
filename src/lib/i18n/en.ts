@@ -1,5 +1,6 @@
 export const en: Record<string, string> = {
   "app.title": "VxAPO",
+  "startup.loading": "Loading VxAPO",
   "settings": "Settings",
   "import": "Import",
   "export": "Export",

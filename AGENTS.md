@@ -46,7 +46,7 @@ git config core.hooksPath .githooks
 ## 4. 质量基线
 
 ```sh
-npm test                       # vitest：42 个测试文件 / 383 passed
+npm test                       # vitest：42 个测试文件 / 377 passed
 npx tsc --noEmit               # 类型检查，退出码 0
 node scripts/check-comments.mjs .   # 注释纪律
 ```

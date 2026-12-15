@@ -167,26 +167,14 @@ export async function onInstallProgress(
 }
 
 /**
- * 通知主进程界面已画出首帧，窗口据此呈现。
+ * 让原生 Acrylic 材质跟随界面主题，并把主题模式交给主进程落盘。
  *
- * 窗口以 show:false 创建，等这一帧渲染完成再显示，加载期不会露出窗口底色。
- */
-export async function notifyAppReady(): Promise<void> {
-  await invokeOrDefault("app_ready", undefined, undefined);
-}
-
-/**
- * 让窗口底色跟随界面主题，并把主题模式交给主进程落盘。
- *
- * `dark` 是渲染层按 matchMedia 判定的实际深浅，主进程优先采用它，
- * 与页面 data-theme 同源；主进程读系统设置只作缺省回退。
- * 主进程在下次启动创建窗口时直接用这份记录决定底色，窗口呈现早于页面加载。
+ * `mode` 决定 nativeTheme.themeSource 的系统深浅，并落盘供下次启动。
  */
 export async function setWindowTheme(
   mode: "dark" | "light" | "system",
-  dark: boolean,
 ): Promise<void> {
-  await invokeOrDefault("set_theme", { mode, dark }, undefined);
+  await invokeOrDefault("set_theme", { mode }, undefined);
 }
 
 /** 导出当前设备 config.toml 到用户选择的路径，并在资源管理器中选中。 */

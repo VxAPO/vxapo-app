@@ -1,14 +1,9 @@
 import { describe, expect, it } from "vitest";
 import {
-  DARK_BG,
-  LIGHT_BG,
-  initialDark,
+  acrylicWindowOptions,
   nativeThemeSource,
   persistTheme,
-  resolveDark,
   readStoredTheme,
-  systemUsesDarkMode,
-  themeBackground,
 } from "./windowTheme.mjs";
 
 /** 只读固定内容的文件系统替身。 */
@@ -27,51 +22,37 @@ function makeFs(content: string | null) {
   };
 }
 
-describe("窗口初始底色", () => {
-  it("已保存深色时按深色创建窗口", () => {
-    const fs = makeFs("dark\n");
-    expect(readStoredTheme(fs as never, "theme.txt")).toBe("dark");
-    expect(initialDark({ fs: fs as never, themePath: "theme.txt", systemDark: false })).toBe(true);
+describe("窗口 Acrylic 选项", () => {
+  it("Windows 主窗口为无边框透明底加原生 Acrylic", () => {
+    expect(acrylicWindowOptions("win32")).toEqual({
+      frame: false,
+      backgroundColor: "#00000000",
+      backgroundMaterial: "acrylic",
+    });
   });
 
-  it("已保存浅色时按浅色创建窗口", () => {
-    const fs = makeFs("light");
-    expect(initialDark({ fs: fs as never, themePath: "theme.txt", systemDark: true })).toBe(false);
+  it("其他平台不启用 Windows 材质参数", () => {
+    expect(acrylicWindowOptions("darwin")).toEqual({});
+    expect(acrylicWindowOptions("linux")).toEqual({});
+  });
+});
+
+describe("窗口主题来源", () => {
+  it("已保存的模式可读回", () => {
+    expect(readStoredTheme(makeFs("dark\n") as never, "theme.txt")).toBe("dark");
+    expect(readStoredTheme(makeFs("light") as never, "theme.txt")).toBe("light");
+    expect(readStoredTheme(makeFs("system") as never, "theme.txt")).toBe("system");
   });
 
-  it("跟随系统时按系统设置取底色", () => {
-    const fs = makeFs("system");
-    expect(initialDark({ fs: fs as never, themePath: "theme.txt", systemDark: true })).toBe(true);
-    expect(initialDark({ fs: fs as never, themePath: "theme.txt", systemDark: false })).toBe(false);
-  });
-
-  it("无记录时按系统设置取底色", () => {
-    const fs = makeFs(null);
-    expect(initialDark({ fs: fs as never, themePath: "theme.txt", systemDark: true })).toBe(true);
-    expect(initialDark({ fs: fs as never, themePath: "theme.txt", systemDark: false })).toBe(false);
-  });
-
-  it("内容无法识别时按无记录处理", () => {
-    const fs = makeFs("purple");
-    expect(readStoredTheme(fs as never, "theme.txt")).toBe(null);
+  it("记录缺失或内容无法识别时返回 null", () => {
+    expect(readStoredTheme(makeFs(null) as never, "theme.txt")).toBe(null);
+    expect(readStoredTheme(makeFs("purple") as never, "theme.txt")).toBe(null);
   });
 
   it("窗口非客户区按界面模式绘制", () => {
     expect(nativeThemeSource("dark")).toBe("dark");
     expect(nativeThemeSource("light")).toBe("light");
     expect(nativeThemeSource("system")).toBe("system");
-  });
-
-  it("界面选定的模式直接决定深浅", () => {
-    expect(resolveDark("dark", false)).toBe(true);
-    expect(resolveDark("light", true)).toBe(false);
-    expect(resolveDark("system", true)).toBe(true);
-    expect(resolveDark("system", false)).toBe(false);
-  });
-
-  it("深色与浅色各自的窗口底色", () => {
-    expect(themeBackground(true)).toBe(DARK_BG);
-    expect(themeBackground(false)).toBe(LIGHT_BG);
   });
 
   it("三种模式原样落盘", () => {
@@ -89,39 +70,11 @@ describe("窗口初始底色", () => {
 
   it("落盘失败不向调用方抛出", () => {
     const fs = {
-      readFileSync() {
-        throw new Error("missing");
-      },
+      mkdirSync() {},
       writeFileSync() {
         throw new Error("denied");
       },
-      mkdirSync() {},
     };
     expect(() => persistTheme(fs as never, { dirname: () => "x" }, "x/theme.txt", "dark")).not.toThrow();
-  });
-});
-
-describe("systemUsesDarkMode", () => {
-  const regOut = (value: string) => ({
-    status: 0,
-    stdout: `\r\nHKEY_CURRENT_USER\\Software\\Microsoft\\Windows\\CurrentVersion\\Themes\\Personalize\r\n    AppsUseLightTheme    REG_DWORD    ${value}\r\n\r\n`,
-  });
-
-  it("按 REG_DWORD 字段取值：0 为深色、1 为浅色", () => {
-    expect(systemUsesDarkMode(() => regOut("0x0"))).toBe(true);
-    expect(systemUsesDarkMode(() => regOut("0x1"))).toBe(false);
-  });
-
-  it("只按 AppsUseLightTheme 行匹配，不把别的 0x0/0x1 当结果", () => {
-    const out = {
-      status: 0,
-      stdout: "    OtherValue    REG_DWORD    0x0\r\n    AppsUseLightTheme    REG_DWORD    0x1\r\n",
-    };
-    expect(systemUsesDarkMode(() => out)).toBe(false);
-  });
-
-  it("reg 查询失败或输出不可解析时按浅色处理", () => {
-    expect(systemUsesDarkMode(() => ({ status: 1, stdout: "" }))).toBe(false);
-    expect(systemUsesDarkMode(() => ({ status: 0, stdout: "garbage" }))).toBe(false);
   });
 });

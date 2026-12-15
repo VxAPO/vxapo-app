@@ -1,0 +1,103 @@
+/* 启动画面：只绘制 V SVG 标志；HTML 壳透明露出 Windows 原生 Acrylic，React 占位用主题实底承托。 */
+html,
+body,
+#root {
+  background: transparent;
+}
+
+#root {
+  opacity: 0;
+  transition: opacity 0.16s ease;
+}
+
+body.vx-startup-ready #root {
+  opacity: 1;
+}
+
+.vx-startup {
+  position: fixed;
+  inset: 0;
+  z-index: 2147483647;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  transition: opacity 0.16s ease;
+  -webkit-app-region: drag;
+}
+
+body.vx-startup-ready .vx-startup {
+  pointer-events: none;
+  opacity: 0;
+}
+
+.vx-startup .startup-logo-shell,
+.startup-logo-badge {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 96px;
+  height: 96px;
+}
+
+.vx-startup .startup-logo-shell {
+  transform: scale(0.72);
+  opacity: 0;
+  animation: startup-logo-pop 0.72s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+  transform-origin: center;
+}
+
+.startup-logo {
+  display: block;
+  width: 96px;
+  height: auto;
+  color: #ffffff;
+  filter:
+    drop-shadow(2px 3px 3px rgb(0 0 0 / 0.16))
+    drop-shadow(4px 6px 8px rgb(0 0 0 / 0.1));
+}
+
+@keyframes startup-logo-pop {
+  0% {
+    opacity: 0;
+    transform: scale(0.72);
+  }
+
+  38% {
+    opacity: 1;
+    transform: scale(1.045);
+  }
+
+  58% {
+    transform: scale(0.985);
+  }
+
+  76% {
+    transform: scale(1.008);
+  }
+
+  100% {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+.root-startup-loading {
+  display: flex;
+  width: 100%;
+  height: 100%;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  background: var(--frame);
+  color: var(--text-primary);
+  -webkit-app-region: drag;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .vx-startup .startup-logo-shell {
+    opacity: 1;
+    transform: scale(1);
+    animation: none;
+  }
+}

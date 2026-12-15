@@ -17,7 +17,7 @@ body,
 
 body {
   font-family: "Plus Jakarta Sans", "Microsoft YaHei UI", system-ui, sans-serif;
-  background: var(--frame);
+  background: transparent;
   color: var(--text-primary);
   overflow: hidden;
   user-select: none;

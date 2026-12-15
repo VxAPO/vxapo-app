@@ -1,12 +1,12 @@
 // @vitest-environment jsdom
-// useTheme 测试：主题下发携带实际深浅、卸载清理过渡定时器与过渡类。
+// useTheme 测试：主题模式下发给主进程、卸载清理过渡定时器与过渡类。
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-const setWindowTheme = vi.fn(async (_mode: string, _dark: boolean) => {});
+const setWindowTheme = vi.fn(async (_mode: string) => {});
 vi.mock("../lib/api", () => ({
-  setWindowTheme: (mode: string, dark: boolean) => setWindowTheme(mode, dark),
+  setWindowTheme: (mode: string) => setWindowTheme(mode),
 }));
 
 import { useTheme } from "./useTheme";
@@ -52,19 +52,19 @@ function mount() {
 }
 
 describe("useTheme", () => {
-  it("跟随系统且系统为深色时，下发 dark=true", () => {
+  it("跟随系统且系统为深色时，下发 system 并应用深色 data-theme", () => {
     localStorage.setItem("vxapo.theme", "system");
     mockMatchMedia(true);
     mount();
-    expect(setWindowTheme).toHaveBeenCalledWith("system", true);
+    expect(setWindowTheme).toHaveBeenCalledWith("system");
     expect(document.documentElement.dataset.theme).toBe("dark");
   });
 
-  it("显式浅色模式下发 light 且 dark=false", () => {
+  it("显式浅色模式下发 light 并应用浅色 data-theme", () => {
     localStorage.setItem("vxapo.theme", "light");
     mockMatchMedia(true);
     mount();
-    expect(setWindowTheme).toHaveBeenCalledWith("light", false);
+    expect(setWindowTheme).toHaveBeenCalledWith("light");
     expect(document.documentElement.dataset.theme).toBe("light");
   });
 
@@ -76,7 +76,7 @@ describe("useTheme", () => {
       const h = mount();
       act(() => h.api.setTheme("dark"));
       expect(document.documentElement.classList.contains("theme-transition")).toBe(true);
-      expect(setWindowTheme).toHaveBeenLastCalledWith("dark", true);
+      expect(setWindowTheme).toHaveBeenLastCalledWith("dark");
       act(() => vi.advanceTimersByTime(500));
       expect(document.documentElement.classList.contains("theme-transition")).toBe(false);
       // 过渡进行中卸载：清理定时器与过渡类

@@ -1,5 +1,6 @@
 /** VxAPO App — 新壳样式（按功能分区，级联顺序与 @import 顺序一致，dark 最后） */
 
+@import "./styles/startup.css";
 @import "./styles/theme.css";
 @import "./styles/topbar.css";
 @import "./styles/sidebar.css";

@@ -13,12 +13,7 @@ import {
   E_TIMEOUT,
   coded,
 } from "./errors.mjs";
-import {
-  nativeThemeSource,
-  persistTheme,
-  resolveDark,
-  themeBackground,
-} from "./windowTheme.mjs";
+import { nativeThemeSource, persistTheme } from "./windowTheme.mjs";
 
 /** 端点 GUID：必须带花括号的 8-4-4-4-12 十六进制形式。 */
 export const GUID_RE = /^\{[0-9A-Fa-f]{8}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{12}\}$/;
@@ -94,7 +89,6 @@ export function createHandlers(deps) {
     writeFileAtomic,
     configRevision,
     getWindow,
-    systemUsesDarkMode,
     cliPath,
     runCli,
     runCliWithEvents,
@@ -178,23 +172,10 @@ export function createHandlers(deps) {
     fs.writeFileSync(p, content, "utf8");
     exportedPaths.add(normalizePath(p));
   };
-  // 首帧渲染完成后由界面层通知：窗口在内容真正画出后才呈现，加载期不露底色。
-  handlers.app_ready = () => {
-    const win = getWindow();
-    if (!win || win.isDestroyed()) return null;
-    // 最大化与显示同批执行：内容已画出，窗口一次以最终尺寸呈现。
-    if (!win.isMaximized()) win.maximize();
-    if (!win.isVisible()) win.show();
-    return null;
-  };
-  handlers.set_theme = ({ mode, dark } = {}) => {
-    // 系统边框由 DWM 按这里绘制，跟随界面主题后边色与界面一致。
+  handlers.set_theme = ({ mode } = {}) => {
+    // Acrylic 的系统深浅跟界面主题同步。
     nativeTheme.themeSource = nativeThemeSource(mode);
-    // 渲染层给出的深浅判定优先（与页面 data-theme 同源）；缺省时回退主进程读系统设置。
-    const isDark = typeof dark === "boolean" ? dark : resolveDark(mode, systemUsesDarkMode());
-    const win = getWindow();
-    if (win && !win.isDestroyed()) win.setBackgroundColor(themeBackground(isDark));
-    // 落盘给下次启动：窗口创建时由主进程按这份记录取底色。
+    // 落盘给下次启动：窗口创建时由主进程按这份记录定材质主题。
     persistTheme(fs, path, themeFilePath, mode);
     return null;
   };

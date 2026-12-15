@@ -1,5 +1,6 @@
 export const zh: Record<string, string> = {
   "app.title": "VxAPO",
+  "startup.loading": "正在加载 VxAPO",
   "settings": "设置",
   "import": "导入",
   "export": "导出",

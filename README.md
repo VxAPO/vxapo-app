@@ -213,7 +213,7 @@ npm run sync:driver-schema     # 用 driver 参数表重新生成 src/lib/effect
 npm run check:protocol         # 校验 src/lib/generated 与 vxapo-cli/protocol 生成结果一致
 ```
 
-测试基线：`npm test` 为 **42 个测试文件 / 383 passed**；`npx tsc --noEmit` 退出码 0。
+测试基线：`npm test` 为 **42 个测试文件 / 377 passed**；`npx tsc --noEmit` 退出码 0。
 交互 hook 测试覆盖（`src/hooks/*.test.tsx`，均为 jsdom 环境 + 假定时器/假 rAF 时钟）：
 
 - `useDragSort`（8）：4 px 移动阈值、悬浮层合帧与边界夹取、槽位进入消抖后的布局让位、松手只提交已生效槽位、Escape / `pointercancel` 取消、卸载清理监听与定时器。
@@ -225,8 +225,9 @@ npm run check:protocol         # 校验 src/lib/generated 与 vxapo-cli/protocol
 这些用例验证 hook 的状态机、事件时序与 DOM class/内联样式写入，**不验证真实浏览器布局、CSS 视觉效果或像素渲染**；矩形与尺寸由夹具给出的假值提供，真实排版与视觉走手工/截图验证。
 主进程入口是 `electron/main.mjs`，preload 为 `electron/preload.cjs`。IPC 处理器在
 `electron/ipc.mjs`（入口校验 GUID 形状、导出路径白名单与对话框参数类型），CLI 子进程超时与
-进程树终止在 `electron/cliRunner.mjs`，提权脚本拼装在 `electron/elevation.mjs`。窗口以不可见方式创建，
-加载完成后显示，避免白屏一闪。打包产物的 exe 图标由 electron-builder 从 `icons/icon.ico`
+进程树终止在 `electron/cliRunner.mjs`，提权脚本拼装在 `electron/elevation.mjs`。主窗口在 Windows 上
+以透明无边框 + 原生 Acrylic 材质创建，并在加载页面前立即最大化（DWM 执行原生放大动画）；
+HTML 启动壳透出模糊背景，弹出动画结束后淡入 React 界面。打包产物的 exe 图标由 electron-builder 从 `icons/icon.ico`
 嵌入；修正已解包产物的图标另有 `icon:fix` 脚本。
 
 `sync:driver-schema` 调用 CLI 的 `effects schema --json`。脚本先看 `VXAPO_CLI` 环境变量，
@@ -499,7 +500,7 @@ npm run sync:driver-schema     # regenerate src/lib/effects.generated.ts from th
 npm run check:protocol         # verify src/lib/generated matches the vxapo-cli/protocol generation
 ```
 
-Test baseline: `npm test` is **42 test files / 383 passed**; `npx tsc --noEmit` exits 0.
+Test baseline: `npm test` is **42 test files / 377 passed**; `npx tsc --noEmit` exits 0.
 Interactive hook tests (`src/hooks/*.test.tsx`, jsdom environment with fake timers / fake rAF clocks):
 
 - `useDragSort` (8): 4 px move threshold, hover-layer frame coalescing and boundary clamping, layout yield after slot-enter debounce, commit of only the effective slot on release, Escape / `pointercancel` cancellation, listener and timer cleanup on unmount.
@@ -512,9 +513,11 @@ These cases verify hook state machines, event timing and DOM class/inline-style 
 The main process entry is `electron/main.mjs`, with `electron/preload.cjs` as the preload. IPC
 handlers live in `electron/ipc.mjs` (GUID shape, export-path allowlist and dialog option types are
 validated at the boundary), CLI child-process timeouts and process-tree termination live in
-`electron/cliRunner.mjs`, and elevation script assembly lives in `electron/elevation.mjs`. The
-window is created hidden and shown after load, so there is no white flash. The packaged exe icon
-is embedded by electron-builder from `icons/icon.ico`; a separate `icon:fix` script repairs the
+`electron/cliRunner.mjs`, and elevation script assembly lives in `electron/elevation.mjs`. On Windows,
+the main window is created frameless with a transparent background and native Acrylic, then
+maximized before the page loads (DWM plays the native maximize animation). The HTML splash screen
+lets the blurred backdrop show through and fades into the React UI after its pop animation ends.
+The packaged exe icon is embedded by electron-builder from `icons/icon.ico`; a separate `icon:fix` script repairs the
 icon of an already-unpacked build.
 
 `sync:driver-schema` calls the CLI's `effects schema --json`. The script uses the `VXAPO_CLI`

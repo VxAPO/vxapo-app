@@ -60,9 +60,9 @@ export function useTheme() {
     }, THEME_TRANSITION_MS);
   }, [themeApplied]);
 
-  // 下发主进程：底色跟实际深浅走，模式落盘供下次启动。
+  // 下发主进程：原生材质深浅跟主题模式走，模式落盘供下次启动。
   useLayoutEffect(() => {
-    void setWindowTheme(theme, themeApplied === "dark");
+    void setWindowTheme(theme);
   }, [theme, themeApplied]);
 
   useEffect(

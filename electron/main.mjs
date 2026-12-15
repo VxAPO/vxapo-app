@@ -2,7 +2,7 @@
 // CLI 子进程与提权通道在 electron/cliRunner.mjs 与 electron/elevation.mjs。
 // 命令语义、错误码（E_*）、提权脚本、进度文件格式由前端契约与 CLI 契约共同约束。
 import { app, BrowserWindow, dialog, ipcMain, nativeTheme, shell } from "electron";
-import { spawn, spawnSync } from "node:child_process";
+import { spawn } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -28,11 +28,9 @@ import {
   stopElevation,
 } from "./cliRunner.mjs";
 import {
-  initialDark,
+  acrylicWindowOptions,
   nativeThemeSource,
   readStoredTheme,
-  systemUsesDarkMode,
-  themeBackground,
 } from "./windowTheme.mjs";
 import { registerIpc } from "./ipc.mjs";
 
@@ -395,12 +393,9 @@ async function runCliWithEvents(cli, args, tag, onEvent) {
 }
 
 // ── 窗口 ──
-// 默认形态 = DWM 带框路径（平滑）+ titleBarStyle hidden（标题栏本体隐藏，窗口
-// 控件用应用内按钮）。无边框窗口在本机会掉出 DWM 的 vsync 调度阶梯（滚动卡顿），
-// --borderless 仅作对照实验保留。带框路径自带约 1px 系统细边框，
-// 这条边框是「上平滑呈现路径」的载体。
+// Windows 主窗口与 ZCode 同形态：无边框透明底 + 原生 Acrylic；窗口创建后立即
+// maximize，由 DWM 对可见材质窗口执行原生放大动画。窗口控件由顶栏自绘。
 let mainWindow = null;
-let showFallbackTimer = null;
 let ipcRegistered = false;
 
 function ipcDeps() {
@@ -421,7 +416,6 @@ function ipcDeps() {
     writeFileAtomic,
     configRevision,
     getWindow: () => mainWindow,
-    systemUsesDarkMode: () => systemUsesDarkMode(spawnSync),
     cliPath,
     runCli,
     runCliWithEvents,
@@ -447,25 +441,15 @@ function bindWindowEvents(win) {
 
 function createWindow() {
   const storedMode = readStoredTheme(fs, themeFilePath());
-  // 系统边框按这里绘制，创建窗口之前就定好，边与窗口同时出现。
+  // nativeTheme 在窗口创建前定好，Acrylic 材质随系统深浅绘制。
   nativeTheme.themeSource = nativeThemeSource(storedMode ?? "system");
-  const dark = initialDark({
-    fs,
-    themePath: themeFilePath(),
-    systemDark: systemUsesDarkMode(spawnSync),
-  });
-  const borderless =
-    process.env.ELECTRON_BORDERLESS === "1" ||
-    process.argv.includes("--borderless");
+  const visual = acrylicWindowOptions(process.platform);
   const win = new BrowserWindow({
     width: 800,
     height: 600,
     minWidth: 800,
     minHeight: 600,
-    frame: !borderless,
-    ...(borderless ? {} : { titleBarStyle: "hidden" }),
-    show: false,
-    backgroundColor: themeBackground(dark),
+    ...visual,
     webPreferences: {
       preload: path.join(__dirname, "preload.cjs"),
       contextIsolation: true,
@@ -473,6 +457,8 @@ function createWindow() {
     },
   });
   mainWindow = win;
+  // 可见窗口在加载页面前立即最大化：DWM 对原生 Acrylic 窗口执行放大动画。
+  if (!win.isMaximized()) win.maximize();
   if (!ipcRegistered) {
     registerIpc(ipcMain, ipcDeps());
     ipcRegistered = true;
@@ -492,17 +478,6 @@ function createWindow() {
     if (!isAppUrl(e.url)) e.preventDefault();
   });
   win.webContents.setWindowOpenHandler(() => ({ action: "deny" }));
-  // 窗口呈现时机交给界面层的 app_ready。maximize 在隐藏窗口上会一并显示窗口，
-  // 必须与 show 同批执行，否则窗口会在首帧之前露出底色。
-  win.webContents.on("did-finish-load", () => {
-    // 渲染层未发出 app_ready 时（脚本异常、加载失败）兜底呈现，避免窗口一直隐藏。
-    clearTimeout(showFallbackTimer);
-    showFallbackTimer = setTimeout(() => {
-      if (win.isDestroyed()) return;
-      if (!win.isMaximized()) win.maximize();
-      if (!win.isVisible()) win.show();
-    }, 3000);
-  });
   const devUrl = "http://localhost:1420";
   if (!app.isPackaged) {
     win.loadURL(devUrl).catch(() => {

@@ -18,23 +18,6 @@
      这里不设 transition：同一套值两处驱动会打架。 */
 }
 
-.app-loading-sidebar {
-  width: clamp(210px, 15vw, 260px);
-  flex: none;
-  background: var(--card);
-  border: 1px solid var(--border);
-  border-radius: 26px;
-}
-
-.app-loading-content {
-  flex: 1;
-  min-width: 0;
-  background: var(--content);
-  border: 1px solid var(--border);
-  border-radius: 26px;
-  overflow: hidden;
-}
-
 .no-device {
   flex: 1;
   display: flex;
