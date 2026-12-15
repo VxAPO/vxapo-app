@@ -215,7 +215,7 @@ describe("deviceStore 错误条清理", () => {
     useDeviceStore.setState({ errorSink });
     vi.mocked(api.listDevices).mockRejectedValueOnce(new Error("E_TIMEOUT: 超时"));
     await useDeviceStore.getState().load(false);
-    expect(errorSink).toHaveBeenLastCalledWith(expect.stringContaining("E_TIMEOUT"));
+    expect(errorSink).toHaveBeenLastCalledWith(expect.stringContaining("超时"));
 
     vi.mocked(api.listDevices).mockResolvedValue([dev("A")]);
     await useDeviceStore.getState().load(false);

@@ -22,12 +22,15 @@ const vxapo = (): VxapoBridge =>
   (window as unknown as { vxapo: VxapoBridge }).vxapo;
 /**
  * ipcRenderer.invoke 的拒绝会被运行时包成
- * `Error invoking remote method 'xxx': <原错误>`，friendlyError 的错误码正则锚定开头，
- * 故先剥掉这层前缀，让 E_* 码与 OS 错误原文回到行首。
+ * `Error invoking remote method 'xxx': Error: <原错误>`（多层嵌套时前缀可重复），
+ * friendlyError 的错误码正则锚定开头，故循环剥掉调用前缀与一层 `Error: `，
+ * 让 E_* 码与 OS 错误原文回到行首。
  */
-const IPC_PREFIX = /^Error invoking remote method '[^']*':\s*/;
+const IPC_PREFIX = /^(?:Error invoking remote method '[^']*':\s*|Error:\s*)/;
 function stripIpcPrefix(msg: string): string {
-  return msg.replace(IPC_PREFIX, "").trim();
+  let out = msg.trim();
+  while (IPC_PREFIX.test(out)) out = out.replace(IPC_PREFIX, "").trim();
+  return out;
 }
 
 /**
@@ -235,7 +238,9 @@ export function friendlyError(e: unknown): string {
     const base = t(ERROR_KEYS[m[1]] ?? "error.operation");
     return m[2] ? `${base}：${m[2]}` : base;
   }
-  if (/os error 5/i.test(msg)) return t("error.permission");
+  if (/os error 5|\beperm\b|access is denied|拒绝访问|operation not permitted/i.test(msg)) {
+    return t("error.permission");
+  }
   return msg;
 }
 
