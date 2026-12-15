@@ -2,13 +2,8 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } fr
 import { AnimatePresence } from "framer-motion";
 import "./App.css";
 import "./new.css";
-import type { Device } from "./lib/model";
 import { channelNamesFor } from "./lib/channels";
-import { visibleBlocksFor } from "./lib/filters";
-import { exportConfig, friendlyError, writeConfig } from "./lib/api";
-import { parseConfigWithTail } from "./lib/toml";
 import { snapPx } from "./lib/snap";
-import { axisRange, buildEvalFreqs, curveRange } from "./lib/curve";
 import { useConfig } from "./hooks/useConfig";
 import { useDevices } from "./hooks/useDevices";
 import { useSelectionStore } from "./stores/selectionStore";
@@ -18,7 +13,6 @@ import MarqueeBox from "./components/MarqueeBox";
 import ViewStage from "./components/ViewStage";
 import AppOverlays from "./components/AppOverlays";
 import { useTheme } from "./hooks/useTheme";
-import { t } from "./lib/i18n/core";
 import { useWindowControls } from "./hooks/useWindowControls";
 import OverlayScrollbar from "./components/OverlayScrollbar";
 import RootStartupLoading from "./components/RootStartupLoading";
@@ -30,9 +24,8 @@ import { useMarqueeSelection } from "./hooks/useMarqueeSelection";
 import {
   useViewAnimation,
 } from "./hooks/useViewAnimation";
-import { useThrottledCompute } from "./hooks/useThrottledCompute";
-import { DEVICE_SETTLE_MS } from "./lib/viewMotion";
-import { driveFor } from "./lib/edgetint/renderLoop";
+import { useAppDerived } from "./hooks/useAppDerived";
+import { useAppActions } from "./hooks/useAppActions";
 import CurvePanel from "./components/CurvePanel";
 import DevicePropsCard from "./components/DevicePropsCard";
 import DeviceTabs from "./components/DeviceTabs";
@@ -110,56 +103,16 @@ export default function App() {
 
   const { isMax, minimize, toggleMaximize, close } = useWindowControls();
 
-  // 峰值增益、量程与曲线都跟随**同一个目标声道**：通道模式取当前选中声道，关闭选择器时回退首声道（左）。
-  // 判据与两个视图、与 buildToml 的落盘口径同源（lib/filters.visibleBlockFor）。
-  // 非通道模式**不是**「算整条链」：各声道的块各自带 channel、驱动侧分开作用，
-  // 叠出来的那条响应在真实链路里并不存在。
-  const visibleBlocks = useMemo(
-    () => visibleBlocksFor(blocks, channelOn, firstChannel, effActiveChannel),
-    [blocks, channelOn, firstChannel, effActiveChannel],
-  );
-  const preampGainDb = useMemo(() => {
-    const target = channelOn ? effActiveChannel : "all";
-    const p = effects.find(
-      (e) =>
-        e.type === "preamp" &&
-        e.enabled &&
-        (e.channels?.length ? e.channels.includes(target) : target === "all"),
-    );
-    return typeof p?.params?.gain_db === "number" ? p.params.gain_db : 0;
-  }, [effects, channelOn, effActiveChannel]);
-  // 通道过滤后的效果器列表已由两个视图各自订阅计算。
-  const fs = selected?.sample_rate ?? 48000;
-  /**
-   * 频响图的一**份数据快照**：评估频点与峰值/谷值一次算完，量程（`yTop/yBottom`）与曲线路径
-   * **必须取自同一份**。`useThrottledCompute` 让渲染侧滞后一档，绘制侧若按当前 blocks 现算
-   * 评估点，两者档位就不一致：路径已是新目标、量程还是旧值，曲线会按错量程补间一档，
-   * 观感是过渡帧坐标轴波动。曲线**宽度**仍每次现算（保证与网格/viewBox 一致）。
-   */
-  const liveCurve = useMemo(() => {
-    const freqs = buildEvalFreqs(visibleBlocks);
-    const range = curveRange(freqs, visibleBlocks, fs, preampGainDb);
-    // 基准电平（preamp）也**收进快照**：它是曲线路径的纵向偏移，量程同样按它算。
-    // 只快照 blocks/freqs 而 preamp 用实时值，切设备那一档会画出
-    // 「旧设备的链 + 新设备的基准电平」这条并不存在的曲线。
-    return {
-      blocks: visibleBlocks,
-      freqs,
-      preamp: preampGainDb,
-      peak: range.max,
-      trough: range.min,
-    };
-  }, [visibleBlocks, fs, preampGainDb]);
-  // 曲线计算较重（31 段 × 数百评估点），按固定间隔节流；首帧 deferred 还是 null，直接用现算的这份
-  const deferredCurve = useThrottledCompute(() => liveCurve, [visibleBlocks, fs, preampGainDb]);
-  const curveSnap = deferredCurve ?? liveCurve;
-  const peakGain = curveSnap.peak;
-  // 纵轴量程：峰值/谷值取整到 2dB 档，并对齐到刻度步长（否则网格首末两条压不住绘图区上下沿，
-  // 表现为"虚线没贴住纵轴顶端、刻度数字整体偏移"，见 lib/curve.axisRange）
-  const { top: yTop, bottom: yBottom } = useMemo(
-    () => axisRange(curveSnap.peak, curveSnap.trough),
-    [curveSnap],
-  );
+  const { fs, curveSnap, peakGain, yTop, yBottom, channelCounts } = useAppDerived({
+    blocks,
+    effects,
+    selected,
+    channelOn,
+    firstChannel,
+    effActiveChannel,
+    channelNames,
+    channelBandCounts,
+  });
 
   const bodyRef = useRef<HTMLDivElement | null>(null);
   const [bodyNode, setBodyNode] = useState<HTMLDivElement | null>(null);
@@ -314,136 +267,47 @@ export default function App() {
     s.setSelectedIds(selectedIds);
   }, [cancelToolbarAnim, bumpSelGeomTick, accentOf, selectedIds]);
 
-  // 设备切换时保存旧设备通道状态并恢复新设备通道状态（逐设备记忆，
-  // 原逻辑在通道记忆 effect 内一并清空选中）。
-  // 框选与复制浮窗都是锚定内容层的瞬态 UI：打开任何浮窗 / 切换视图 / 换设备
-  // 前先清掉，否则会悬空在浮窗点击层（原 openSettings 注释，多处同因）。
-  const clearTransientSelection = useCallback(() => {
-    setSelectedIds([]);
-    setCopyOpen(false);
-  }, []);
-  const prevGuidClearRef = useRef<string | null>(selectedGuid);
-  useEffect(() => {
-    if (prevGuidClearRef.current === selectedGuid) return;
-    prevGuidClearRef.current = selectedGuid;
-    clearTransientSelection();
-  }, [clearTransientSelection, selectedGuid]);
-
-  /**
-   * 设备页换页的 key：跟**数据归属**（displayGuid）走，不跟点击（selectedGuid）走。
-   *
-   * load() 是异步的：点标签到 readConfig 回来之间，store 里还是上一台的 blocks。
-   * 若点下即换页，新容器（scrollTop=0）会先渲染上一台旧内容，旧页滚在半空时
-   * 观感是「旧页被生硬切到顶部」闪一下、数据到位后再换一次。
-   * displayGuid 与 blocks 在 configStore.load() 里同一步写入，因此「换数据」与「换页」
-   * 落在同一帧：退场元素带着的仍是上一台的 props，旧页连同滚动位置原地驻留到新数据
-   * 就绪才硬切，与通道态恢复（useChannelState 等 loadedGuid）同一门槛。
-   */
-  const pageGuid = cfgGuid === null ? null : displayGuid;
-
-  // 设备页是**硬切**（不补间），换页只产生一次 childList 变更，MutationObserver 已会排一次全量重绘；
-  // 这段窗口是保险：新页面首帧的几何/配色若晚一两帧才稳定，画布不至于停在上一轮的染色上。
-  // 画布是独立图层（`mix-blend-mode: screen` 压在内容之上），晚一帧就是「页面已经换掉、画布还在显示旧染色」。
-  // 用 useLayoutEffect（绘制前）而不是 useEffect：rAF 仍在这一帧绘制前跑，画布与换页同帧对齐。
-  // 滚动位置由重挂载天然复位：`.device-page` 按设备重挂载，`.tuning-scroll` 在它内部。
-  // 依赖是 pageGuid（真正换页的时刻）而不是 selectedGuid（点标签时刻，换页还没发生）。
-  useLayoutEffect(() => {
-    driveFor(DEVICE_SETTLE_MS, "full");
-  }, [pageGuid]);
-
-  const handleChannelChange = useCallback((ch: string) => {
-    setActiveChannel(ch);
-    clearTransientSelection();
-  }, [clearTransientSelection]);
-  const handleCurveChannelChange = useCallback(
-    (v: string) => {
-      if (channelOn) {
-        setActiveChannel(v);
-        clearTransientSelection();
-      }
-    },
-    [channelOn, clearTransientSelection],
-  );
-  const handleToggleCopy = useCallback(() => setCopyOpen((o) => !o), []);
-  const handleToggleMaximize = useCallback(() => void toggleMaximize(), [toggleMaximize]);
-  const handleInstalled = useCallback((name: string) => notify(t("notify.installed", { name })), [notify]);
-  const openUninstall = useCallback(
-    (d: Device) => {
-      clearTransientSelection();
-      setUninstallTarget(d);
-    },
-    [clearTransientSelection, setUninstallTarget],
-  );
-
-  const toggleChannel = useCallback(() => {
-    clearTransientSelection();
-    // 基准电平的拆分/合并（配置域逻辑）在 configStore 内完成；传入切换前的 channelOn。
-    setChannelPreampMode(channelOn, channelNames);
-    setChannelOn((v) => !v);
-    // 语义视图也按声道过滤（`PresetView` 的 `visible`），
-    // 声道切换入口是曲线卡上的选择器，两个视图都能用。
-    blocksDragApi.cancelDrag();
-    effectsDragApi.cancelDrag();
-  }, [
+  const {
+    pageGuid,
+    handleChannelChange,
+    handleCurveChannelChange,
+    handleToggleCopy,
+    handleToggleMaximize,
+    handleInstalled,
+    openUninstall,
+    toggleChannel,
+    openSettings,
+    openInstall,
+    openImport,
+    handleImport,
+    handleExport,
+    normalizeGain,
+  } = useAppActions({
+    selectedGuid,
+    selected,
+    installedDevices,
+    cfgGuid,
+    displayGuid,
     channelOn,
     channelNames,
-    setChannelPreampMode,
+    fs,
+    setSelectedGuid,
     setChannelOn,
-    clearTransientSelection,
-    blocksDragApi.cancelDrag,
-    effectsDragApi.cancelDrag,
-  ]);
-
-  const openSettings = useCallback(() => {
-    clearTransientSelection();
-    useUiStore.getState().setSettingsOpen(true);
-  }, [clearTransientSelection]);
-  const openInstall = useCallback(() => {
-    clearTransientSelection();
-    useUiStore.getState().setInstallOpen(true);
-  }, [clearTransientSelection]);
-  const openImport = useCallback(() => {
-    clearTransientSelection();
-    const ui = useUiStore.getState();
-    ui.setImportDeviceGuid(selectedGuid ?? installedDevices[0]?.guid ?? null);
-    ui.setImportOpen(true);
-  }, [clearTransientSelection, selectedGuid, installedDevices]);
-  const handleImport = useCallback(
-    async (guid: string, content: string) => {
-      try {
-        const parsed = parseConfigWithTail(content);
-        if (parsed.tail.trim()) {
-          notify(t("import.fail.unknown"));
-          return;
-        }
-        await writeConfig(guid, content);
-        setSelectedGuid(guid);
-        forceReload();
-        useUiStore.getState().setImportOpen(false);
-        notify(t("import.success"));
-      } catch (e) {
-        notify(t("import.fail.detail", { detail: friendlyError(e) }));
-      }
-    },
-    [notify, setSelectedGuid, forceReload],
-  );
-  const handleExport = useCallback(() => {
-    if (!selectedGuid) return;
-    exportConfig(selectedGuid, selected?.name ?? "").catch((e: unknown) =>
-      notify(t("export.fail.detail", { detail: friendlyError(e) })),
-    );
-  }, [selectedGuid, selected?.name, notify]);
-
-  const normalizeGain = useCallback(() => {
-    normalizeChainGain(fs, channelNames, channelOn);
-  }, [normalizeChainGain, fs, channelNames, channelOn]);
+    setActiveChannel,
+    forceReload,
+    setChannelPreampMode,
+    normalizeChainGain,
+    blocksDragApi,
+    effectsDragApi,
+    setSelectedIds,
+    setCopyOpen,
+    setUninstallTarget,
+    toggleMaximize,
+    notify,
+  });
 
   // 卸载对话框的开关/确认已随 AppOverlays 抽出（内部直接订阅 deviceStore）。
 
-  const channelCounts = useMemo(
-    () => channelNames.map((c) => channelBandCounts[c] ?? 0),
-    [channelNames, channelBandCounts],
-  );
   if (loading) {
     return <RootStartupLoading />;
   }
