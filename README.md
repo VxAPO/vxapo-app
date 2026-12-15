@@ -133,10 +133,10 @@ VxAPO App 是 VxAPO 的桌面调音端，技术栈为 Electron 44 与 React 19�
   仅在滚动期间显示，停止后淡出。
 - **浮层**：下拉、右键菜单与对话框统一经 `AppOverlays`，共用同一套模糊与半径。
 
-### 5.6 WebView2 依赖
+### 5.6 Chromium 能力依赖
 
 `@property`、`color-mix()`、`mask-composite`、`backdrop-filter`、`-webkit-scrollbar`
-均为Chromium 系能力。Windows 端由 Electron 内置的 Chromium 渲染，因此可直接使用上述特性，
+均为 Chromium 系能力。Windows 端由 Electron 内置的 Chromium 渲染，因此可直接使用上述特性，
 无需为其它渲染器提供降级路径。
 
 ### 5.7 其余界面细节
@@ -390,7 +390,7 @@ of interpolating. `hooks/useTheme.ts` owns the three modes (light, dark and foll
 - **Overlays**: dropdowns, context menus and dialogs all go through `AppOverlays` and share one
   set of blur and radius values.
 
-### 5.6 WebView2 dependency
+### 5.6 Chromium feature dependency
 
 `@property`, `color-mix()`, `mask-composite`, `backdrop-filter` and `-webkit-scrollbar` are
 Chromium features. On Windows, Electron renders through its bundled Chromium, so the App uses these features
