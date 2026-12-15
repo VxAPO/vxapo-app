@@ -37,11 +37,18 @@ export function usePresetActions({
     useState<PresetLibraryEntry | null>(null);
 
   useEffect(() => {
-    saveStored("vxapo.customPresets", customPresets);
+    if (!saveStored("vxapo.customPresets", customPresets)) {
+      notify(t("notify.storageFull"));
+    }
+    // notify 引用稳定（uiStore 的 set 函数），这里只随自定义预设变化保存
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [customPresets]);
 
   useEffect(() => {
-    saveStored("vxapo.presetMeta", presetMeta);
+    if (!saveStored("vxapo.presetMeta", presetMeta)) {
+      notify(t("notify.storageFull"));
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [presetMeta]);
 
   // 已使用：当前 blocks 里还存在该预设注册过组标签的卡片
@@ -104,7 +111,7 @@ export function usePresetActions({
       // 用户自己写的原名保留，不补译名。
       const isDefaultName = isDefaultPresetName(nameText);
       const entry: PresetLibraryEntry = {
-        id: `custom-${Date.now()}`,
+        id: `custom-${crypto.randomUUID()}`,
         group: t("custom"),
         name: isDefaultName ? def.zh : nameText,
         ...(isDefaultName ? { name_en: def.en } : {}),
@@ -128,6 +135,14 @@ export function usePresetActions({
   const confirmDeletePreset = useCallback(() => {
     if (!deletePresetTarget) return;
     setCustomPresets((prev) => prev.filter((p) => p.id !== deletePresetTarget.id));
+    // 组配色映射随预设一起删：留下孤儿条目会让同组名的新卡片沿用旧配色
+    setPresetMeta((prev) => {
+      const next: Record<string, { presetId: string; accent: string }> = {};
+      for (const [label, meta] of Object.entries(prev)) {
+        if (meta.presetId !== deletePresetTarget.id) next[label] = meta;
+      }
+      return next;
+    });
     setDeletePresetTarget(null);
     notify(t("notify.presetDeleted"));
   }, [deletePresetTarget, notify]);

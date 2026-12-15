@@ -25,6 +25,14 @@ export function loadPresetMeta(): PresetMeta {
   return readStored("vxapo.presetMeta", isPresetMeta) ?? {};
 }
 
-export function saveStored(key: string, value: unknown): void {
-  localStorage.setItem(key, JSON.stringify(value));
+/**
+ * 写 localStorage；配额满或存储被禁用时返回 false，由调用方提示用户。
+ */
+export function saveStored(key: string, value: unknown): boolean {
+  try {
+    localStorage.setItem(key, JSON.stringify(value));
+    return true;
+  } catch {
+    return false;
+  }
 }

@@ -236,6 +236,7 @@ export const zh: Record<string, string> = {
   "notify.maxBandsChannel": "该声道最多 31 段，已达到上限",
   "notify.presetSaved": "已保存自定义预设",
   "notify.presetDeleted": "已删除自定义预设",
+  "notify.storageFull": "保存自定义预设失败：本地存储不可用或空间不足",
   "notify.normalizedByChannel": "已按声道设置基准电平：{summary}",
   "notify.normalized": "已将基准电平设为 {db} dB，峰值补偿到 0 dB",
   "confirm.deletePreset": "确定删除“{name}”吗？删除后不可恢复。",

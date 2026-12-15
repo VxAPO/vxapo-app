@@ -240,6 +240,7 @@ export const en: Record<string, string> = {
   "notify.maxBandsChannel": "This channel already has 31 bands",
   "notify.presetSaved": "Custom preset saved",
   "notify.presetDeleted": "Custom preset deleted",
+  "notify.storageFull": "Could not save custom presets: local storage is full or unavailable",
   "notify.normalizedByChannel": "Preamp set per channel: {summary}",
   "notify.normalized": "Preamp set to {db} dB, peak compensated to 0 dB",
   "confirm.deletePreset": "Delete \"{name}\"? This cannot be undone.",
