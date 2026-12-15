@@ -66,6 +66,8 @@
   position: static;
   flex: none;
   transform: none;
+  /* 关闭按钮贴头部右端，与滤波器头部同口径：左侧自动外边距占据剩余宽度。 */
+  margin-left: auto;
 }
 
 .effect-name {

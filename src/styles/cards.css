@@ -6,24 +6,31 @@
 
 .device-cards {
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-template-columns: minmax(0, 1fr);
   gap: 12px;
   align-items: start;
 }
 
-@media (min-width: 900px) {
+/* 门槛 = 列数 × 卡片最小宽 229 + (列数 − 1) × 12：2 列 470、3 列 711、4 列 952、5 列 1193。 */
+@container tuning-section (min-width: 470px) {
+  .device-cards {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@container tuning-section (min-width: 711px) {
   .device-cards {
     grid-template-columns: repeat(3, minmax(0, 1fr));
   }
 }
 
-@media (min-width: 1200px) {
+@container tuning-section (min-width: 952px) {
   .device-cards {
     grid-template-columns: repeat(4, minmax(0, 1fr));
   }
 }
 
-@media (min-width: 1700px) {
+@container tuning-section (min-width: 1193px) {
   .device-cards {
     grid-template-columns: repeat(5, minmax(0, 1fr));
   }

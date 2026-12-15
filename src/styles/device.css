@@ -128,6 +128,9 @@
   flex-direction: column;
   gap: 10px;
   min-width: 0;
+  /* 卡片列数门槛以本区实际宽度为准：容器查询随侧栏拖动和窗口缩放一起重判。 */
+  container-type: inline-size;
+  container-name: tuning-section;
 }
 
 .view-stack {
