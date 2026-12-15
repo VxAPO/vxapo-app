@@ -18,7 +18,6 @@ import MarqueeBox from "./components/MarqueeBox";
 import ViewStage from "./components/ViewStage";
 import AppOverlays from "./components/AppOverlays";
 import { useTheme } from "./hooks/useTheme";
-import { useI18n } from "./lib/i18n";
 import { t } from "./lib/i18n/core";
 import { useWindowControls } from "./hooks/useWindowControls";
 import OverlayScrollbar from "./components/OverlayScrollbar";
@@ -70,6 +69,7 @@ export default function App() {
     migrateStaleSafe,
     cleanupStaleSafe,
   } = useDevices(installBusy);
+  const { theme, setTheme } = useTheme();
 
   // 设备页换页是 keyed 单提交硬切（见下方 JSX 注释）：同一 commit 里卸旧页、挂新页，
   // 没有跨帧空档，也没有「带着旧 props 淡出的退场实例」。数据侧即时跟随选中设备即可：
@@ -111,11 +111,10 @@ export default function App() {
     normalizeChainGain,
   } = useConfig(cfgGuid, {
     mode: channelOn,
-    first: channelNames[0] ?? "L",
+    first: firstChannel,
     active: effActiveChannel,
   }, installedDevices.map((d) => d.guid));
 
-  const { theme, setTheme } = useTheme();
   const { isMax, minimize, toggleMaximize, close } = useWindowControls();
 
   // 峰值增益、量程与曲线都跟随**同一个目标声道**：通道模式取当前选中声道，关闭选择器时回退首声道（左）。
@@ -430,7 +429,7 @@ export default function App() {
         useUiStore.getState().setImportOpen(false);
         notify(t("import.success"));
       } catch (e) {
-        notify(`${t("import.fail")}：${friendlyError(e)}`);
+        notify(t("import.fail.detail", { detail: friendlyError(e) }));
       }
     },
     [notify, setSelectedGuid, forceReload],
@@ -438,7 +437,7 @@ export default function App() {
   const handleExport = useCallback(() => {
     if (!selectedGuid) return;
     exportConfig(selectedGuid, selected?.name ?? "").catch((e: unknown) =>
-      notify(`${t("export.fail")}：${friendlyError(e)}`),
+      notify(t("export.fail.detail", { detail: friendlyError(e) })),
     );
   }, [selectedGuid, selected?.name, notify]);
 
@@ -452,9 +451,8 @@ export default function App() {
     () => channelNames.map((c) => channelBandCounts[c] ?? 0),
     [channelNames, channelBandCounts],
   );
-  const lang = useI18n();
   return (
-    <div key={lang} className="app-shell-new">
+    <div className="app-shell-new">
       <TopBar
         view={view}
         segDir={segDir}

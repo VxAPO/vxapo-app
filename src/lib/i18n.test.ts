@@ -42,6 +42,15 @@ describe("i18n t()", () => {
     expect(getLang()).toBe("zh");
   });
 
+  it("删除预设确认框标题使用独立的确认态词条，不沿用「已删除」提示", () => {
+    setLang("zh");
+    expect(t("confirm.deletePreset.title")).toBe("删除自定义预设");
+    expect(t("confirm.deletePreset.title")).not.toBe(t("notify.presetDeleted"));
+    setLang("en");
+    expect(t("confirm.deletePreset.title")).toBe("Delete custom preset");
+    setLang("zh");
+  });
+
   // `semanticName` 无频段时回退的中文字面量也要能翻（显示处走 `t(...)`）。
   it("「未命名」占位符中英成对，不残留中文", () => {
     setLang("zh");

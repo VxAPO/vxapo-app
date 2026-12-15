@@ -151,7 +151,7 @@ function InstallDialog({
             <Dialog.Title className="vx-dialog-title">{t("install.title")}</Dialog.Title>
             <Dialog.Close
               className="vx-dialog-close"
-              aria-label={t("close.settings")}
+              aria-label={t("close")}
               disabled={closeDisabled}
             >
               <X size={16} />

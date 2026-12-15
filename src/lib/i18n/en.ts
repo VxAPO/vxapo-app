@@ -96,8 +96,10 @@ export const en: Record<string, string> = {
   "import.chooseFile": "Please choose a TOML file first",
   "import.success": "Import succeeded",
   "import.fail": "Import failed",
+  "import.fail.detail": "Import failed: {detail}",
   "import.fail.unknown": "Import failed: TOML contains unsupported content",
   "export.fail": "Export failed",
+  "export.fail.detail": "Export failed: {detail}",
   "install.title": "Install VxAPO",
   "install.empty": "No installable device detected",
   "install.inProgress": "Installing…",
@@ -241,4 +243,5 @@ export const en: Record<string, string> = {
   "notify.normalizedByChannel": "Preamp set per channel: {summary}",
   "notify.normalized": "Preamp set to {db} dB, peak compensated to 0 dB",
   "confirm.deletePreset": "Delete \"{name}\"? This cannot be undone.",
+  "confirm.deletePreset.title": "Delete custom preset",
 };

@@ -141,7 +141,7 @@ export default function AppOverlays({
       <ConfirmDialog
         open={deletePresetTarget !== null}
         onOpenChange={onCloseDeletePreset}
-        title={t("notify.presetDeleted")}
+        title={t("confirm.deletePreset.title")}
         message={
           deleteTarget
             ? t("confirm.deletePreset", { name: displayPresetName(deleteTarget) })

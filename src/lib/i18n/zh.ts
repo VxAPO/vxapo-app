@@ -96,8 +96,10 @@ export const zh: Record<string, string> = {
   "import.chooseFile": "请先选择要导入的 TOML 文件",
   "import.success": "导入成功",
   "import.fail": "导入失败",
+  "import.fail.detail": "导入失败：{detail}",
   "import.fail.unknown": "导入失败：TOML 中包含无法识别的内容",
   "export.fail": "导出失败",
+  "export.fail.detail": "导出失败：{detail}",
   "install.title": "安装 VxAPO",
   "install.empty": "未检测到可安装的设备",
   "install.inProgress": "安装中…",
@@ -237,4 +239,5 @@ export const zh: Record<string, string> = {
   "notify.normalizedByChannel": "已按声道设置基准电平：{summary}",
   "notify.normalized": "已将基准电平设为 {db} dB，峰值补偿到 0 dB",
   "confirm.deletePreset": "确定删除“{name}”吗？删除后不可恢复。",
+  "confirm.deletePreset.title": "删除自定义预设",
 };
