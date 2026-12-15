@@ -15,4 +15,4 @@ message: string,
 /**
  * 安装模式（仅 `install` 回执携带）。
  */
-mode: string | null, };
+mode?: string, };
