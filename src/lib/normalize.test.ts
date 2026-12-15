@@ -96,3 +96,34 @@ describe("planNormalize（通道模式）", () => {
     expect(updates[0].gain_db).toBeCloseTo(-6, 1);
   });
 });
+
+describe("planNormalize（多个 preamp 与声道口径）", () => {
+  it("同一声道多个 preamp 的 gain_db 求和计入总峰值", () => {
+    const blocks = [blk({ bands: [band({ gain_db: 6 })] })];
+    const effects = [
+      preamp({ id: "preamp:all", params: { gain_db: -2 } }),
+      preamp({ id: "preamp:extra", params: { gain_db: -4 } }),
+    ];
+    const { updates } = planNormalize(blocks, effects, ["L"], false, FS);
+    // 峰值 6 + (-2) + (-4) = 0 → 不产生更新
+    expect(updates).toHaveLength(0);
+  });
+
+  it("非通道模式下 channels 含首声道的 preamp 也计入（与 filters/buildToml 口径一致）", () => {
+    const blocks = [blk({ bands: [band({ gain_db: 6 })] })];
+    const effects = [
+      preamp({ id: "preamp:L", channels: ["L"], params: { gain_db: -6 } }),
+    ];
+    const { updates } = planNormalize(blocks, effects, ["L"], false, FS);
+    // 峰值 6 + (-6) = 0 → 不产生更新
+    expect(updates).toHaveLength(0);
+  });
+
+  it("非通道模式更新沿用已存在的 preamp id", () => {
+    const blocks = [blk({ bands: [band({ gain_db: 6 })] })];
+    const effects = [preamp({ id: "preamp:custom", params: { gain_db: 0 } })];
+    const { updates } = planNormalize(blocks, effects, ["L"], false, FS);
+    expect(updates[0].id).toBe("preamp:custom");
+    expect(updates[0].gain_db).toBeCloseTo(-6, 1);
+  });
+});

@@ -34,13 +34,18 @@ export function planNormalize(
 
   const updates: NormalizeUpdate[] = [];
   for (const [ch, chBlocks] of groups) {
-    const preamp = effects.find(
+    // 同一声道可有多个 preamp：基准电平是它们的增益之和（与 buildToml 全量写盘一致）。
+    // 非通道模式把「无 channels」与「channels 含首声道」的 preamp 一并计入，
+    // 与 filters/buildToml 的声道过滤口径统一。
+    const matching = effects.filter(
       (e) =>
         e.type === "preamp" &&
-        (channelOn ? e.channels?.includes(ch) : !e.channels?.length),
+        (channelOn ? e.channels?.includes(ch) : !e.channels?.length || e.channels?.includes(first)),
     );
-    const currentPreamp =
-      typeof preamp?.params?.gain_db === "number" ? preamp.params.gain_db : 0;
+    const currentPreamp = matching.reduce(
+      (sum, e) => sum + (typeof e.params?.gain_db === "number" ? e.params.gain_db : 0),
+      0,
+    );
     const freqs = buildEvalFreqs(chBlocks);
     const filterPeak = curveMax(freqs, chBlocks, fs, 0);
     const totalPeak = currentPreamp + filterPeak;
@@ -50,7 +55,7 @@ export function planNormalize(
     updates.push(
       channelOn
         ? { id: `preamp:${ch}`, channels: [ch], gain_db: Math.round(-filterPeak * 10) / 10 + 0 }
-        : { id: "preamp:all", gain_db: Math.round(-filterPeak * 10) / 10 + 0 },
+        : { id: matching[0]?.id ?? "preamp:all", gain_db: Math.round(-filterPeak * 10) / 10 + 0 },
     );
   }
   return { updates, channeled: channelOn };
