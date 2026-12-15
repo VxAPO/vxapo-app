@@ -3,7 +3,13 @@
 import type { Band, Block, EffectItem } from "./model";
 import { parse as parseToml } from "smol-toml";
 import { EFFECT_PARAM_SPECS } from "./effects.generated";
-import { KNOWN_EFFECT_TYPES, defaultEffectParams, fromDriverParam, toDriverParam } from "./effects";
+import {
+  KNOWN_EFFECT_TYPES,
+  defaultEffectParams,
+  fromDriverParam,
+  isWritableEffectKey,
+  toDriverParam,
+} from "./effects";
 import { clampBandParam } from "./blocks";
 
 function num(n: number): string {
@@ -25,6 +31,13 @@ function clampToSpec(type: string, key: string, v: number): number {
   return Math.min(spec.max, Math.max(spec.min, v));
 }
 
+/** peq 块分频点：与 driver finite_range(20..20000) 同口径，缺省 200。 */
+const DEFAULT_CROSSOVER_HZ = 200;
+function clampCrossover(v: unknown): number {
+  if (typeof v !== "number" || !Number.isFinite(v)) return DEFAULT_CROSSOVER_HZ;
+  return Math.min(20000, Math.max(20, v));
+}
+
 function str(s: unknown): string {
   return JSON.stringify(s);
 }
@@ -44,8 +57,7 @@ export function buildToml(
   effects: EffectItem[] = [],
   channel?: ChannelCtx,
 ): string {
-  // `version` / `[meta]` 与 peq 块的 `crossover_hz` 不属效果器参数，故仍写死：
-  // driver 的 effect_param_specs() 只覆盖 [[effects]] 的可调参数。
+  // `version` / `[meta]` 不属效果器参数，写死；peq 的 crossover_hz 按块解析值带回。
   const out: string[] = ["version = 1", `enabled = ${enabled}`, "", "[meta]", 'app = "vxapo"', "schema = 1", ""];
   const writeBlocks = channel?.mode
     ? blocks
@@ -54,7 +66,7 @@ export function buildToml(
     out.push("[[effects]]", 'type = "peq"');
     if (b.group) out.push(`group = ${str(b.group)}`);
     if (b.name) out.push(`name = ${str(b.name)}`);
-    out.push(`enabled = ${b.enabled}`, "crossover_hz = 200");
+    out.push(`enabled = ${b.enabled}`, `crossover_hz = ${num(clampCrossover(b.crossover_hz))}`);
     if (channel?.mode) out.push(`channels = ${str([b.channel ?? channel.first])}`);
     for (const band of b.bands) {
       out.push("", "[[effects.bands]]");
@@ -71,7 +83,10 @@ export function buildToml(
   for (const e of effects) {
     out.push("[[effects]]", `type = ${str(e.type)}`, `enabled = ${e.enabled}`);
     if (e.channels?.length) out.push(`channels = ${JSON.stringify(e.channels)}`);
-    for (const [k, v] of Object.entries({ ...defaultEffectParams(e.type), ...(e.params ?? {}) })) {
+    const merged = { ...defaultEffectParams(e.type), ...(e.params ?? {}) };
+    for (const [k, v] of Object.entries(merged)) {
+      // driver check_keys 对未知键拒收整份配置：只写 spec 与兼容别名内的键。
+      if (!isWritableEffectKey(e.type, k)) continue;
       // 数值统一先经写盘换算（compressor.ratio：内部 0..1 斜率 → driver x:1），
       // 再按 driver 参数表范围夹取（clampToSpec）。
       out.push(typeof v === "number" ? `${k} = ${num(clampToSpec(e.type, k, toDriverParam(e.type, k, v)))}` : `${k} = ${str(String(v))}`);
@@ -88,7 +103,14 @@ function pushBlock(blocks: Block[], b: Block) {
     return;
   }
   for (const band of b.bands) {
-    blocks.push({ group: b.group, name: b.name, channel: b.channel, enabled: b.enabled, bands: [band] });
+    blocks.push({
+      group: b.group,
+      name: b.name,
+      channel: b.channel,
+      enabled: b.enabled,
+      bands: [band],
+      ...(b.crossover_hz !== undefined ? { crossover_hz: b.crossover_hz } : {}),
+    });
   }
 }
 
@@ -120,11 +142,17 @@ function toBand(t: TomlTable): Band {
     typeof t.type === "string" && kinds.includes(t.type as Band["kind"])
       ? (t.type as Band["kind"])
       : undefined;
+  const known = new Set(["fc", "gain_db", "q", "type"]);
+  const extra: Record<string, unknown> = {};
+  for (const [k, v] of Object.entries(t)) {
+    if (!known.has(k)) extra[k] = v;
+  }
   return {
     fc: typeof t.fc === "number" ? t.fc : 0,
     gain_db: typeof t.gain_db === "number" ? t.gain_db : 0,
     q: typeof t.q === "number" ? t.q : 1,
     ...(kind ? { kind } : {}),
+    ...(Object.keys(extra).length ? { extra } : {}),
   };
 }
 
@@ -133,7 +161,8 @@ function tailFromNthEffectsBlock(text: string, n: number): string {
   const lines = text.split(/\r?\n/);
   let seen = 0;
   for (let i = 0; i < lines.length; i++) {
-    if (lines[i].trim() !== "[[effects]]") continue;
+    // 块头允许行尾注释（`[[effects]] # note`），其余行不算块头。
+    if (!/^\s*\[\[effects\]\]\s*(?:#.*)?$/.test(lines[i])) continue;
     if (seen === n) return "\n" + lines.slice(i).join("\n");
     seen++;
   }
@@ -187,13 +216,18 @@ function parseDocument(text: string): ConfigParse {
 
     if (type === "peq") {
       const bands = Array.isArray(t.bands) ? (t.bands as TomlTable[]).map(toBand) : [];
+      const crossover =
+        typeof t.crossover_hz === "number" ? t.crossover_hz : undefined;
       const block: Block = {
         enabled: t.enabled !== false,
         bands,
         ...(typeof t.group === "string" ? { group: t.group } : {}),
         ...(typeof t.name === "string" ? { name: t.name } : {}),
         ...(channels?.length ? { channel: channels[0] } : {}),
+        ...(crossover !== undefined ? { crossover_hz: crossover } : {}),
       };
+      // band 表里的未知键（如 bw）driver 不认：丢弃并标记，让文件重写一次。
+      if (bands.some((b) => b.extra)) droppedRemovedKeys = true;
       // 多 band 的 peq 块按 band 拆成多个块（与手写解析器一致）。
       pushBlock(blocks, block);
       continue;
@@ -202,8 +236,9 @@ function parseDocument(text: string): ConfigParse {
       const params: Record<string, number | string> = {};
       for (const [k, v] of Object.entries(t)) {
         if (k === "type" || k === "enabled" || k === "channels" || k === "bands") continue;
-        // driver 不认的键（释放固定自动）：不进模型，落盘时丢弃以便文件被 driver 接受。
-        if (k === "release_ms") {
+        // driver check_keys 不认的键（如 release_ms）：不进模型，
+        // 落盘时丢弃以便文件被 driver 接受，并置脏触发一次自愈重写。
+        if (!isWritableEffectKey(type, k)) {
           droppedRemovedKeys = true;
           continue;
         }

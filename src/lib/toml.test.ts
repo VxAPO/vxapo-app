@@ -156,6 +156,103 @@ describe("buildToml ↔ parseConfigWithTail", () => {
     expect(parsed.effects[0].params?.gain).toBe(0.1);
     expect(parsed.channelMode).toBe(false);
   });
+
+  it("band 表的未知键（bw）丢弃并置 droppedRemovedKeys，重写后不再出现", () => {
+    const text = [
+      "version = 1",
+      "enabled = true",
+      "[[effects]]",
+      'type = "peq"',
+      "enabled = true",
+      "[[effects.bands]]",
+      "fc = 1000",
+      "gain_db = 3",
+      "q = 1.0",
+      "bw = 2.0",
+      "",
+    ].join("\n");
+    const parsed = parseConfigWithTail(text);
+    expect(parsed.droppedRemovedKeys).toBe(true);
+    expect(parsed.blocks[0].bands[0].extra).toEqual({ bw: 2 });
+    const out = buildToml(parsed.blocks, parsed.enabled, parsed.effects);
+    expect(out).not.toContain("bw =");
+    expect(parseConfigWithTail(out).droppedRemovedKeys).toBe(false);
+  });
+
+  it("已知效果器的未知键丢弃并置 droppedRemovedKeys，重写后不含该键", () => {
+    const text = [
+      "version = 1",
+      "enabled = true",
+      "[[effects]]",
+      'type = "compressor"',
+      "enabled = true",
+      "threshold_db = -12.0",
+      "ratio = 3.0",
+      "unknown_key = 1",
+      "",
+    ].join("\n");
+    const parsed = parseConfigWithTail(text);
+    expect(parsed.droppedRemovedKeys).toBe(true);
+    expect(parsed.effects[0].params?.unknown_key).toBeUndefined();
+    const out = buildToml(parsed.blocks, parsed.enabled, parsed.effects);
+    expect(out).not.toContain("unknown_key");
+    expect(parseConfigWithTail(out).droppedRemovedKeys).toBe(false);
+  });
+
+  it("[[effects]] # 注释 形式的块头也能定位 tail", () => {
+    const text = [
+      buildToml(blocks, true, effects),
+      "[[effects]] # thirdparty",
+      'type = "thirdparty"',
+      "foo = 1",
+      "",
+    ].join("");
+    const parsed = parseConfigWithTail(text);
+    expect(parsed.tail).toContain("thirdparty");
+    expect(parsed.tail).toContain("foo = 1");
+  });
+
+  it("peq 的 crossover_hz 按解析值往返（不写死 200）", () => {
+    const text = [
+      "version = 1",
+      "enabled = true",
+      "[[effects]]",
+      'type = "peq"',
+      "enabled = true",
+      "crossover_hz = 350",
+      "[[effects.bands]]",
+      "fc = 1000",
+      "gain_db = 3",
+      "q = 1.0",
+      "",
+    ].join("\n");
+    const parsed = parseConfigWithTail(text);
+    expect(parsed.blocks[0].crossover_hz).toBe(350);
+    const out = buildToml(parsed.blocks, parsed.enabled, parsed.effects);
+    expect(out).toContain("crossover_hz = 350");
+    expect(parseConfigWithTail(out).blocks[0].crossover_hz).toBe(350);
+  });
+
+  it("peq 缺省 crossover_hz 写 200，越界夹到 driver 范围", () => {
+    const plain: Block = { id: "x", enabled: true, bands: [{ fc: 1000, gain_db: 0, q: 1 }] };
+    expect(buildToml([plain])).toContain("crossover_hz = 200");
+    const low: Block = { ...plain, crossover_hz: 5 };
+    expect(buildToml([low])).toContain("crossover_hz = 20");
+    const high: Block = { ...plain, crossover_hz: 99999 };
+    expect(buildToml([high])).toContain("crossover_hz = 20000");
+  });
+
+  it("driver 兼容别名（compressor.wet 等）保留写回，未知键不写", () => {
+    const eff: EffectItem = {
+      id: "c",
+      type: "compressor",
+      enabled: true,
+      params: { threshold_db: -12, ratio: 0.67, wet: 0.5, legacy_unknown: 1 },
+    };
+    const out = buildToml([], true, [eff]);
+    expect(out).toContain("wet = 0.5");
+    expect(out).not.toContain("legacy_unknown");
+  });
 });
 
 describe("buildToml 写盘收口（driver finite_range 越界拒收整份配置）", () => {

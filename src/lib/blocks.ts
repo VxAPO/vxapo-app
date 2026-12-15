@@ -92,7 +92,12 @@ export function blocksEqualShape(a: Block, b: Block, first?: string): boolean {
     a.bands.length === b.bands.length &&
     a.bands.every((band, i) => {
       const other = b.bands[i];
-      return band.fc === other.fc && band.gain_db === other.gain_db && band.q === other.q;
+      return (
+        band.fc === other.fc &&
+        band.gain_db === other.gain_db &&
+        band.q === other.q &&
+        (band.kind ?? "peaking") === (other.kind ?? "peaking")
+      );
     })
   );
 }

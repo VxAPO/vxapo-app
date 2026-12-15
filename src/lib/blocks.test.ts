@@ -100,6 +100,22 @@ describe("blocksEqualShape", () => {
     expect(blocksEqualShape(blk({ channel: undefined }), blk({ channel: "L" }), "L")).toBe(true);
     expect(blocksEqualShape(blk({ channel: "R" }), blk({ channel: "L" }), "L")).toBe(false);
   });
+
+  it("band.kind 变化视为不同（外部改滤波器类型能刷新到界面）", () => {
+    expect(
+      blocksEqualShape(
+        blk({ bands: [{ fc: 1000, gain_db: 0, q: 1, kind: "peaking" }] }),
+        blk({ bands: [{ fc: 1000, gain_db: 0, q: 1, kind: "low_shelf" }] }),
+      ),
+    ).toBe(false);
+    // 缺省 kind 与显式 peaking 等价
+    expect(
+      blocksEqualShape(
+        blk({ bands: [{ fc: 1000, gain_db: 0, q: 1 }] }),
+        blk({ bands: [{ fc: 1000, gain_db: 0, q: 1, kind: "peaking" }] }),
+      ),
+    ).toBe(true);
+  });
 });
 
 describe("mergeBlockIds", () => {

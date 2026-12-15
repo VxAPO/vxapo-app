@@ -52,6 +52,45 @@ export function effectsEqual(a: EffectItem[], b: EffectItem[]): boolean {
   );
 }
 
+/** 已知效果器允许写盘的参数键：driver 参数表（effects.generated）加兼容别名。 */
+const COMPAT_EFFECT_KEYS: Record<string, string[]> = {
+  // driver 允许但不在 UI 参数表里的旧字段（映射时忽略）
+  compressor: [
+    "wet",
+    "dry",
+    "gain_boost_db",
+    "max_output_db",
+    "target",
+    "lookahead_ms",
+    "dither",
+    "target_rms_db",
+    "response_s",
+    "max_gain_db",
+    "dynamic_preserve",
+    "noise_gate_db",
+    "peak_limit_db",
+  ],
+  reverb: [
+    "bandwidth",
+    "density",
+    "lat5",
+    "lat6",
+    "motion_rate",
+    "motion_depth",
+    "motion_depth_ms",
+  ],
+};
+
+/**
+ * 效果器参数键是否允许写回 TOML：driver 参数表内的键与兼容别名放行，
+ * 其余未知键会被 driver check_keys 拒收整份配置，落盘时丢弃。
+ */
+export function isWritableEffectKey(type: string, key: string): boolean {
+  const spec = EFFECT_PARAM_SPECS.find((e) => e.effect === type);
+  if (spec?.params.some((p) => p.key === key)) return true;
+  return (COMPAT_EFFECT_KEYS[type] ?? []).includes(key);
+}
+
 export interface EffectParamDef {
   key: string;
   label: string;

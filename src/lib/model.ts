@@ -11,6 +11,8 @@ export interface Band {
   q: number;
   /** 滤波器类型，缺省 peaking；TOML 中写为 [[effects.bands]].type */
   kind?: PeqBandKind;
+  /** band 表里驱动不认的未知键（如 bw）；落盘时丢弃并触发文件重写，见 toml.ts。 */
+  extra?: Record<string, unknown>;
 }
 
 /** 一个块 = 一个 [[effects]] type="peq"；name/group 仅供 APP（driver 忽略）。 */
@@ -23,6 +25,8 @@ export interface Block {
   channel?: string;
   enabled: boolean;
   bands: Band[];
+  /** peq 块的分频点（Hz）；缺省 200，写盘时按解析值原样带回。 */
+  crossover_hz?: number;
 }
 
 // 设备 / 残留记录 / 迁移报告的类型来自 CLI 契约（vxapo-cli/protocol），
