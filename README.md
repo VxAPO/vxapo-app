@@ -199,8 +199,9 @@ npm run release              # 一键出安装包：driver + cli 重编 → 拷�
 `app-builder-lib@26.15.3` 编写，升级 electron-builder 时同步更新脚本。
 
 ```bash
-npm test                     # vitest：TOML 往返 / 参数表一致性 / 预设库契约 / i18n 查表 / store 与输入组件行为
-npm run sync:driver-schema   # 用 driver 参数表重新生成 src/lib/effects.generated.ts
+npm test                       # vitest：TOML 往返 / 参数表一致性 / 预设库契约 / i18n 查表 / store 与输入组件行为
+npm run sync:driver-schema     # 用 driver 参数表重新生成 src/lib/effects.generated.ts
+npm run check:protocol         # 校验 src/lib/generated 与 vxapo-cli/protocol 生成结果一致
 ```
 
 主进程入口是 `electron/main.mjs`，preload 为 `electron/preload.cjs`。IPC 处理器在
@@ -464,9 +465,10 @@ the phase calls into the `app-builder-lib` NSIS templates. The patch targets `ap
 update the script together with electron-builder.
 
 ```bash
-npm test                     # vitest: TOML round trip, parameter-table consistency,
-                             # preset-library contract, i18n lookup, store and input-component behavior
-npm run sync:driver-schema   # regenerate src/lib/effects.generated.ts from the driver table
+npm test                       # vitest: TOML round trip, parameter-table consistency,
+                               # preset-library contract, i18n lookup, store and input-component behavior
+npm run sync:driver-schema     # regenerate src/lib/effects.generated.ts from the driver table
+npm run check:protocol         # verify src/lib/generated matches the vxapo-cli/protocol generation
 ```
 
 The main process entry is `electron/main.mjs`, with `electron/preload.cjs` as the preload. IPC
