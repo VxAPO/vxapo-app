@@ -72,8 +72,10 @@ export interface EdgeTintState {
   selectionTimer: number;
   themePaintTimer: number;
   viewAnimUntil: number;
-  /** 选中代数：选中态变化时 +1，面板缓冲代数不一致即重采样一次。 */
+  /** 选中代数：需要所有面板共同失效的选中相关变化时 +1。 */
   selectionGen: number;
+  /** 逐个目标的选中失效标记：只让受影响目标跳过复用窗重采样一次。 */
+  selectionDirty: WeakSet<HTMLElement>;
   /** 工具栏画布的逐帧重绘截止时刻（工具栏淡入淡出期间由 driveFor 推着走） */
   toolAnimUntil: number;
   paintMode: "tool" | "full";
@@ -190,6 +192,7 @@ export const ST: EdgeTintState = {
   themePaintTimer: 0,
   viewAnimUntil: 0,
   selectionGen: 0,
+  selectionDirty: new WeakSet<HTMLElement>(),
   toolAnimUntil: 0,
   paintMode: "full",
   scrollingNow: false,

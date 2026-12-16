@@ -178,6 +178,7 @@ export function renderToPanelBuffer(
     buf.at > 0 &&
     buf.gen === ST.bufGen &&
     buf.selGen === ST.selectionGen &&
+    !ST.selectionDirty.has(el) &&
     buf.reused < maxReuse &&
     now - buf.at < win
   ) {
@@ -187,6 +188,7 @@ export function renderToPanelBuffer(
   // 真正要重画了：记录渲染代数；blit 位置沿用本次写入的当前 rect 值
   buf.gen = ST.bufGen;
   buf.selGen = ST.selectionGen;
+  ST.selectionDirty.delete(el);
   // 距上次真实渲染过了多少个基准步：用于把褪色插值按时间推进（复用不改褪色时长）。
   // 仅当上帧仍在过渡（wasFading）才补偿，即「过渡途中被跳帧」。上帧已收敛、
   // 本帧刚探测到的新过渡从 1× 步长起步，避免以 3 倍步长起跳形成突变。

@@ -1,6 +1,6 @@
 // 边缘染色的渲染循环与生命周期：绘制调度、滚动/尺寸/焦点事件与 start/stop，
 // 状态经 state.ts 的 ST 共享。
-import { MAX_SOURCE_R, anyRectWithin } from "./geometry";
+import { MAX_SOURCE_R, rectsWithin } from "./geometry";
 import { isToolbar, type LightSet } from "./primitives";
 import { ST } from "./state";
 import { collectCards, refreshCardNodes } from "./targets";
@@ -15,19 +15,52 @@ export { paintLayerPair } from "./renderLayers";
 
 const paintBudget = createFrameBudget();
 
+/** 原型链方法也按 class token 比较；is-selected 单独由调用方判定。 */
+const SELECTED_TOKEN = "is-selected";
+const SEL_TOKEN_RE = /(?:^|\s)is-selected(?:\s|$)/;
+
 /**
- * 选中态变化的卡片是否落在任一采样目标的光源影响范围内。
- * 卡片描边光源的最大影响半径是 SAMPLE_R * sqrt(MAX_POWER)；超出这个范围
- * 的面板配色不因该卡选中而改变，可继续复用缓冲。
+ * 当前 class 与旧值除 is-selected 外的 token 集合是否一致。
+ * 用于区分真正的光源状态变化（如 enabled）与仅选中态切换。
  */
-function selectionTouchesPanels(cards: HTMLElement[]): boolean {
-  if (!cards.length || !ST.targets.size) return false;
-  const cardRects = cards.map((c) => c.getBoundingClientRect());
-  const targetRects: DOMRect[] = [];
-  for (const el of ST.targets) {
-    if (el.isConnected) targetRects.push(el.getBoundingClientRect());
+function sameTokensExceptSelection(
+  oldValue: string | null,
+  target: HTMLElement,
+): boolean {
+  const old = oldValue ?? "";
+  const cls = target.classList;
+  let curCount = 0;
+  for (let i = 0; i < cls.length; i++) {
+    if (cls[i] !== SELECTED_TOKEN) curCount++;
   }
-  return anyRectWithin(cardRects, targetRects, MAX_SOURCE_R + 2);
+  let oldCount = 0;
+  for (const tok of old.split(/\s+/)) {
+    if (!tok || tok === SELECTED_TOKEN) continue;
+    oldCount++;
+    if (!cls.contains(tok)) return false;
+  }
+  return oldCount === curCount;
+}
+
+/**
+ * 把选中态变化涉及的卡片标记到其光源影响范围内的采样目标上。
+ * 卡片描边光源的最大影响半径是 SAMPLE_R * sqrt(MAX_POWER)；范围外的
+ * 目标配色不因该卡选中而改变，继续沿用自身复用窗。
+ */
+function markSelectionDirty(cards: HTMLElement[]): void {
+  if (!cards.length || !ST.targets.size) return;
+  const pad = MAX_SOURCE_R + 2;
+  const cardRects = cards.map((c) => c.getBoundingClientRect());
+  for (const el of ST.targets) {
+    if (!el.isConnected) continue;
+    const tr = el.getBoundingClientRect();
+    for (let i = 0; i < cardRects.length; i++) {
+      if (rectsWithin(cardRects[i], tr, pad)) {
+        ST.selectionDirty.add(el);
+        break;
+      }
+    }
+  }
 }
 
 export function paint(): void {
@@ -123,7 +156,10 @@ export function paint(): void {
 
 export function schedule(mode: "tool" | "full" = "full"): void {
   if (!ST.running) return;
-  if (mode === "full" || ST.paintMode !== "full") ST.paintMode = mode;
+  // 已排队的绘制保留最强的层需求：待执行的 full 不被后来的 tool 降级；
+  // 没有待执行帧时按本次请求重新设定层范围。
+  if (!ST.raf) ST.paintMode = mode;
+  else if (mode === "full") ST.paintMode = "full";
   if (ST.raf) return;
   ST.raf = requestAnimationFrame(paint);
 }
@@ -297,11 +333,14 @@ export function start(): void {
       } else if (m.attributeName === "class") {
         if (target.classList.contains("view-stage")) structureChanged = true;
         else if (target.hasAttribute("data-dnd-id")) {
-          selectionChanged = true;
-          const wasSel = /(?:^|\s)is-selected(?:\s|$)/.test(m.oldValue ?? "");
-          const isSel = target.classList.contains("is-selected");
-          if (wasSel === isSel) selectionForce = true;
-          else toggledCards.push(target);
+          // React 重渲染可能把等值 class 再写一次，等值记录不参与失效。
+          if (m.oldValue === target.className) continue;
+          const wasSel = SEL_TOKEN_RE.test(m.oldValue ?? "");
+          const isSel = target.classList.contains(SELECTED_TOKEN);
+          const otherChanged = !sameTokensExceptSelection(m.oldValue, target);
+          if (wasSel !== isSel) toggledCards.push(target);
+          if (otherChanged) selectionForce = true;
+          if (wasSel !== isSel || otherChanged) selectionChanged = true;
         }
       }
     }
@@ -314,11 +353,10 @@ export function start(): void {
       schedule("full");
     }
     if (selectionChanged) {
-      // 选中态变化只在受影响面板附近计入选中代数：远处面板继续走复用窗。
+      // 选中态变化只标记受影响的目标：远处面板继续走复用窗。
       // 其他 class 变化（启用态等）维持全量代数 +1。
-      if (selectionForce || selectionTouchesPanels(toggledCards)) {
-        ST.selectionGen += 1;
-      }
+      if (selectionForce) ST.selectionGen += 1;
+      else markSelectionDirty(toggledCards);
       driveFor(320, "tool");
       schedule("full");
       window.clearTimeout(ST.selectionTimer);
@@ -371,6 +409,7 @@ export function stop(): void {
   ST.layoutObserver?.disconnect();
   ST.layoutObserver = null;
   ST.selectionGen = 0;
+  ST.selectionDirty = new WeakSet<HTMLElement>();
   ST.colorCache = new WeakMap();
   ST.panelBuffers = new WeakMap();
   ST.paintCache.clear();
