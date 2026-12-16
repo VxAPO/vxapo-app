@@ -39,10 +39,11 @@ export function applySemanticStrength(
   const s = clamp01(strength);
   switch (type) {
     case "wide":
-      // 语义强度同时驱动「中置空气」与「侧向时间差」（0→1，无死区）；
+      // 语义强度同时驱动「中置空气」与「侧向时间差」（0→1，无死区），
+      // 满档按 2:1 分配：air=1、side_itd=0.5；
       // 高频补偿（低频深度）由参数视图手动微调，语义滑块不碰。
       next.air = Math.round(s * 10000) / 10000;
-      next.side_itd = Math.round(s * 10000) / 10000;
+      next.side_itd = Math.round(s * 0.5 * 10000) / 10000;
       break;
     case "aural": {
       // 干湿交叉淡化：wet 上限 0.9、dry=1-wet，避免干湿和 >1 削波。

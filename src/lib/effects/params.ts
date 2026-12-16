@@ -173,7 +173,7 @@ export function effectParams(type: string): EffectParamDef[] {
  */
 const UI_DEFAULT_PARAMS: Record<string, Record<string, number>> = {
   preamp: { gain_db: 0 },
-  wide: { gain: 0.05, air: 0.2, side_itd: 0.2, crossover_hz: 200 },
+  wide: { gain: 0.05, air: 0.2, side_itd: 0.1, crossover_hz: 200 },
   aural: { tune_hz: 1760, drive: 1.77, odd: 1, even: 0.2, wet: 0.5, dry: 0.5 },
   // reverb 干湿交叉淡化：wet 上限 0.9、dry=1-wet，永不过 1；
   // 默认强度 s=wet/0.9=0.3 处 decay/damping/预延迟/房间大小过当前默认值。

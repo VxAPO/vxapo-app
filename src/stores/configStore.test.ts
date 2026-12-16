@@ -234,10 +234,18 @@ describe("addEffect / toggleEffect / patch*", () => {
     expect(e.params?.gain).toBe(0.25);
   });
 
-  it("patchEffectSemantic 按语义强度重算参数（wide 强度=空气吸收）", () => {
+  it("patchEffectSemantic 按语义强度重算参数（wide 空气:ITD = 2:1）", () => {
     useConfigStore.setState({ effects: [effect()] });
     useConfigStore.getState().patchEffectSemantic("wide:all", 0.5);
-    expect(useConfigStore.getState().effects[0].params?.air).toBe(0.5);
+    expect(useConfigStore.getState().effects[0].params).toMatchObject({
+      air: 0.5,
+      side_itd: 0.25,
+    });
+    useConfigStore.getState().patchEffectSemantic("wide:all", 1);
+    expect(useConfigStore.getState().effects[0].params).toMatchObject({
+      air: 1,
+      side_itd: 0.5,
+    });
   });
 
   it("removeEffect 后 effects 里不再有该 id（含未标记 id 的项）", () => {
