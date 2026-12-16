@@ -901,7 +901,7 @@
   border: 1px solid color-mix(in srgb, var(--danger) 45%, transparent);
 }
 
-.danger-btn:hover {
+.danger-btn:hover:not(:disabled) {
   background: var(--danger-soft-hover);
 }
 

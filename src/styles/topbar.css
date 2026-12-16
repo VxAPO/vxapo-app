@@ -65,7 +65,7 @@ a,
   cursor: not-allowed;
 }
 
-.pill:hover {
+.pill:hover:not(:disabled) {
   background: var(--hover-frame);
 }
 
