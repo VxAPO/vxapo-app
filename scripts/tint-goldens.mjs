@@ -24,7 +24,8 @@ const ev = async (x) => {
   return r.result.value;
 };
 await send("Page.enable");
-await send("Page.navigate", { url: "http://localhost:1420/?golden=" + Date.now() });
+const devPort = process.env.VXAPO_DEV_PORT ?? "1422";
+await send("Page.navigate", { url: `http://localhost:${devPort}/?golden=` + Date.now() });
 let ready = false;
 for (let i = 0; i < 40 && !ready; i++) {
   await sleep(1500);

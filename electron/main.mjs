@@ -469,8 +469,9 @@ function createWindow() {
   win.setTitle("VxAPO");
   // 拖入文件时 Chromium 的默认动作是导航到 file://，会把应用界面顶掉。
   // 页面内已拦掉拖放默认行为，这里再兜一层，非应用自身地址一律拒绝导航。
+  const devOrigin = `http://localhost:${DEV_PORT}`;
   const isAppUrl = (url) =>
-    url.startsWith("file://") || url.startsWith("http://localhost:1420");
+    url.startsWith("file://") || url.startsWith(devOrigin);
   win.webContents.on("will-navigate", (e) => {
     if (!isAppUrl(e.url)) e.preventDefault();
   });
@@ -478,7 +479,7 @@ function createWindow() {
     if (!isAppUrl(e.url)) e.preventDefault();
   });
   win.webContents.setWindowOpenHandler(() => ({ action: "deny" }));
-  const devUrl = "http://localhost:1420";
+  const devUrl = devOrigin;
   if (!app.isPackaged) {
     win.loadURL(devUrl).catch(() => {
       win.loadFile(path.join(__dirname, "..", "dist", "index.html"));
@@ -488,14 +489,24 @@ function createWindow() {
   }
 }
 
+// 开发端口与其他本地项目隔离；校验首页标题确认是本应用再复用已有服务。
+const DEV_PORT = process.env.VXAPO_DEV_PORT || "1422";
+const DEV_ORIGIN = `http://localhost:${DEV_PORT}`;
+
+async function isVxapoDev() {
+  try {
+    const res = await fetch(`${DEV_ORIGIN}/`);
+    if (!res.ok) return false;
+    const html = await res.text();
+    return html.includes("<title>VxAPO</title>");
+  } catch {
+    return false;
+  }
+}
+
 async function ensureVite() {
   if (app.isPackaged) return;
-  try {
-    await fetch("http://localhost:1420/");
-    return; // 已有 dev server 在跑
-  } catch {
-    /* start one */
-  }
+  if (await isVxapoDev()) return;
   // Windows 下 npm 是 npm.cmd，裸 spawn 会 ENOENT，故走 shell
   const child = spawn(
     process.platform === "win32" ? "npm.cmd" : "npm",
@@ -505,6 +516,7 @@ async function ensureVite() {
       windowsHide: true,
       stdio: "ignore",
       shell: process.platform === "win32",
+      env: { ...process.env, VXAPO_DEV_PORT: DEV_PORT },
     },
   );
   child.on("error", () => {
@@ -513,12 +525,7 @@ async function ensureVite() {
   child.unref();
   for (let i = 0; i < 60; i++) {
     await new Promise((r) => setTimeout(r, 500));
-    try {
-      await fetch("http://localhost:1420/");
-      return;
-    } catch {
-      /* retry */
-    }
+    if (await isVxapoDev()) return;
   }
 }
 

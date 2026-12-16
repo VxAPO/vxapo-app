@@ -2,6 +2,9 @@ import { defineConfig } from "vite";
 import react from "@vitejs/plugin-react";
 import tailwindcss from "@tailwindcss/vite";
 
+// 开发端口独立于其他本地项目：默认 1422，可用 VXAPO_DEV_PORT 覆盖。
+const devPort = Number(process.env.VXAPO_DEV_PORT || 1422);
+
 export default defineConfig(async () => ({
   plugins: [react(), tailwindcss()],
   clearScreen: false,
@@ -20,7 +23,7 @@ export default defineConfig(async () => ({
     },
   },
   server: {
-    port: 1420,
+    port: devPort,
     strictPort: true,
     // 两个目录都是 Electron profile：锁文件与缓存被占用，watch 命中会 EBUSY 退出
     watch: { ignored: ["**/vapo-bench-profile/**", "**/.dev-user-data/**"] },
