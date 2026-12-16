@@ -30,6 +30,8 @@ export type PanelBuffer = {
   dpr: number;
   /** 渲染时的结构代数（ST.bufGen）：代数不同禁止复用（配色源集合已变）。 */
   gen: number;
+  /** 渲染时的选中代数（ST.selectionGen）：选中态变化后首个面板重采样即时生效。 */
+  selGen: number;
 };
 
 /** 单次 paint 内的元素样式缓存（paint() 入口整体清空；同一帧内 DOM 不变，读数安全）。 */
@@ -64,10 +66,14 @@ export interface EdgeTintState {
   running: boolean;
   themeObserver: MutationObserver | null;
   layoutObserver: MutationObserver | null;
+  /** 只盯视图舞台与工具栏的 style 变化（位移/视图动画），与结构变化分开派发。 */
+  styleObserver: MutationObserver | null;
   scrollIdleTimer: number;
   selectionTimer: number;
   themePaintTimer: number;
   viewAnimUntil: number;
+  /** 选中代数：选中态变化时 +1，面板缓冲代数不一致即重采样一次。 */
+  selectionGen: number;
   /** 工具栏画布的逐帧重绘截止时刻（工具栏淡入淡出期间由 driveFor 推着走） */
   toolAnimUntil: number;
   paintMode: "tool" | "full";
@@ -103,7 +109,6 @@ export interface EdgeTintState {
   rootColorCache: Map<string, Rgb | null>;
   /** 上一次真正执行 paint 的时刻（fadePending 续帧的最小间隔保护）。 */
   lastPaintAt: number;
-  autoScanTimer: number;
   autoMo: MutationObserver | null;
   autoScanRaf: number;
   autoStarted: boolean;
@@ -179,10 +184,12 @@ export const ST: EdgeTintState = {
   running: false,
   themeObserver: null,
   layoutObserver: null,
+  styleObserver: null,
   scrollIdleTimer: 0,
   selectionTimer: 0,
   themePaintTimer: 0,
   viewAnimUntil: 0,
+  selectionGen: 0,
   toolAnimUntil: 0,
   paintMode: "full",
   scrollingNow: false,
@@ -197,7 +204,6 @@ export const ST: EdgeTintState = {
   csCache: new Map<HTMLElement, CSSStyleDeclaration>(),
   rootColorCache: new Map(),
   lastPaintAt: 0,
-  autoScanTimer: 0,
   autoMo: null,
   autoScanRaf: 0,
   autoStarted: false,

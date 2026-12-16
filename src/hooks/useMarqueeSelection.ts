@@ -6,13 +6,13 @@ import { t } from "../lib/i18n/core";
 import {
   collectMarquee,
   contentPoint,
-  markLiveSelection,
   measureSelectionGeom,
   TOOLBAR_TARGET_SETTLE_MS,
   toolbarTargetFor,
   toolbarTargetFromGeom,
   type SelectionGeom,
 } from "../lib/marqueeGeometry";
+import { createFramePacer } from "../lib/framePacer";
 
 interface UseMarqueeSelectionOptions {
   bodyRef: React.RefObject<HTMLDivElement | null>;
@@ -75,7 +75,23 @@ export function useMarqueeSelection({
   }
   const [selGeomTick, setSelGeomTick] = useState(0);
   const marqueeStartRef = useRef<{ x: number; y: number } | null>(null);
-  const marqueeRafRef = useRef(0);
+  const marqueeBoxRef = useRef<HTMLDivElement | null>(null);
+  const marqueeFrameRef = useRef<() => void>(() => {});
+  const marqueePacer = useMemo(
+    () => createFramePacer(() => marqueeFrameRef.current()),
+    [],
+  );
+  const applyMarqueeBox = useCallback(
+    (m: { x1: number; y1: number; x2: number; y2: number }) => {
+      const el = marqueeBoxRef.current;
+      if (!el) return;
+      el.style.left = `${snapPx(Math.min(m.x1, m.x2))}px`;
+      el.style.top = `${snapPx(Math.min(m.y1, m.y2))}px`;
+      el.style.width = `${snapPx(Math.abs(m.x2 - m.x1))}px`;
+      el.style.height = `${snapPx(Math.abs(m.y2 - m.y1))}px`;
+    },
+    [],
+  );
   /** 最后一次 pointermove 的视口坐标：框选中滚动时指针没动、pointermove
    * 不触发，滚动回调要用它换算新的内容坐标 */
   const lastClientRef = useRef({ x: 0, y: 0 });
@@ -94,7 +110,6 @@ export function useMarqueeSelection({
   const [toolbarH, setToolbarH] = useState(64);
   const [toolbarW, setToolbarW] = useState(280);
   const toolbarAnimRef = useRef<{
-    raf: number;
     start: { x: number; y: number };
     to: { x: number; y: number };
     t0: number;
@@ -112,6 +127,11 @@ export function useMarqueeSelection({
   /** 拖动期的"停留防抖"目标（见 TOOLBAR_TARGET_SETTLE_MS） */
   const liveTargetRef = useRef<{ x: number; y: number } | null>(null);
   const liveTargetTimerRef = useRef(0);
+  const flightStepRef = useRef<() => void>(() => {});
+  const flightPacer = useMemo(
+    () => createFramePacer(() => flightStepRef.current()),
+    [],
+  );
 
   /**
    * 启动一段飞行：从"当前实际位置"沿二次贝塞尔飞到最新目标，easeOutQuart、400ms。
@@ -124,7 +144,7 @@ export function useMarqueeSelection({
     const node0 = toolbarElRef.current;
     const target0 = toolbarTargetRef.current;
     if (!node0 || !target0) return;
-    if (toolbarAnimRef.current) cancelAnimationFrame(toolbarAnimRef.current.raf);
+    flightPacer.cancel();
     // 位置真源：跟随循环自己维护的 ref（transform 由循环独占，与 style.left/top 无关）
     const start = toolbarPosRef.current
       ? { ...toolbarPosRef.current }
@@ -168,7 +188,7 @@ export function useMarqueeSelection({
       node.style.transform = `translate3d(${snapPx(nx)}px, ${snapPx(ny)}px, 0)`;
       const posMoving = Math.hypot(raw.x - nx, raw.y - ny) > 0.35;
       if (p < 1 || posMoving) {
-        anim.raf = requestAnimationFrame(step);
+        flightPacer.schedule();
       } else {
         toolbarAnimRef.current = null;
         toolbarLastTsRef.current = 0;
@@ -183,14 +203,15 @@ export function useMarqueeSelection({
     // 表现为"每帧减速到 0 再重新加速"的顿挫。
     toolbarPosRef.current = { x: start.x, y: start.y };
     toolbarAnimRef.current = {
-      raf: requestAnimationFrame(step),
       start,
       to: target0,
       t0,
       pos: toolbarPosRef.current,
       v: toolbarVelRef.current,
     };
-  }, []);
+    flightStepRef.current = step;
+    flightPacer.schedule();
+  }, [flightPacer]);
 
   /**
    * 事件期/React 期通用的目标更新入口。
@@ -202,22 +223,23 @@ export function useMarqueeSelection({
    * 每一帧工具栏只看到该帧**最终**的选区包围盒，跟"卡片入框顺序"解耦。
    */
   const pendingTargetRef = useRef<{ x: number; y: number } | null>(null);
-  const targetRafRef = useRef(0);
+  const toolbarTargetRunRef = useRef<(t: { x: number; y: number }) => void>(
+    () => {},
+  );
+  const targetPacer = useMemo(
+    () =>
+      createFramePacer(() => {
+        const next = pendingTargetRef.current;
+        if (next) toolbarTargetRunRef.current(next);
+      }),
+    [],
+  );
   const setToolbarTargetNow = useCallback(
     (t: { x: number; y: number }) => {
       pendingTargetRef.current = t;
-      if (targetRafRef.current) return;
-      targetRafRef.current = requestAnimationFrame(() => {
-        targetRafRef.current = 0;
-        const next = pendingTargetRef.current;
-        if (!next) return;
-        // 帧内合并：同一帧里的多次推只保留最后一个（选区提交/松手收尾都走这里）
-        toolbarTargetRef.current = next;
-        applyToolbarTarget(next);
-      });
+      targetPacer.schedule();
     },
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-    [],
+    [targetPacer],
   );
 
   /** 把（已合并到本帧的）目标交给跟随：首次落位 / 重挂载起步 / 启动跟随循环 */
@@ -254,13 +276,25 @@ export function useMarqueeSelection({
     },
     [startToolbarFlight],
   );
+  toolbarTargetRunRef.current = (next) => {
+    // 帧内合并：同一帧里的多次推只保留最后一个（选区提交/松手收尾都走这里）
+    toolbarTargetRef.current = next;
+    applyToolbarTarget(next);
+  };
 
   // 框选过期清理：blocks 变化后移除已不存在的 id
   useEffect(() => {
     setSelectedIds((prev) => prev.filter((id) => blocks.some((b) => b.id === id)));
   }, [blocks]);
 
-  useEffect(() => () => window.cancelAnimationFrame(marqueeRafRef.current), []);
+  useEffect(
+    () => () => {
+      marqueePacer.cancel();
+      targetPacer.cancel();
+      flightPacer.cancel();
+    },
+    [marqueePacer, targetPacer, flightPacer],
+  );
 
   const onBodyPointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
     if (e.button !== 0) return;
@@ -281,8 +315,7 @@ export function useMarqueeSelection({
     // marquee/toolbar 是 .tuning-scroll 的绝对定位子元素，会随内容滚动，
     // 因此坐标必须换算到滚动内容坐标系（可视坐标 + scrollTop/Left）。
     const { x, y } = contentPoint(body, e.clientX, e.clientY);
-    window.cancelAnimationFrame(marqueeRafRef.current);
-    marqueeRafRef.current = 0;
+    marqueePacer.cancel();
     pendingMarqueeRef.current = null;
     marqueeStartRef.current = { x, y };
     hadToolbarRef.current = selectedIds.length > 0;
@@ -299,60 +332,54 @@ export function useMarqueeSelection({
     armMarqueeFrame();
   };
 
-  /** 帧合并的框选更新：pointermove 与「框选中滚动」共用同一条路径 */
+  /** 帧合并的框选更新：pointermove 与「框选中滚动」共用同一条路径，提交封顶 120fps */
+  marqueeFrameRef.current = () => {
+    const m = pendingMarqueeRef.current;
+    if (!m) return;
+    applyMarqueeBox(m);
+    // 实时框选：拖动过程中同步高亮被框住的卡片
+    const body = bodyRef.current;
+    if (!body) return;
+    const now = performance.now();
+    const hit = collectMarquee(m, body, viewRef.current, undefined, true);
+    const next = hit.ids;
+    // 实时高亮由 collectMarquee 直接改 DOM class；React 状态低频提交，松手再最终同步一次。
+    if (now - lastLiveCommitRef.current > 90) {
+      lastLiveCommitRef.current = now;
+      /**
+       * 拖动过程中**不允许**把选中集合提交成空：渲染条件里有
+       * `selectedIds.length > 0`，一旦提交空集，工具栏会被 AnimatePresence
+       * 卸载、下一帧再挂回来，观感是工具栏在拖动中忽隐忽现，
+       * 而且重挂后会走"首次出现直接就位"，出现单帧几十像素的硬跳。
+       * 抬手时才用最终结果收尾（那时允许清空，点空白=取消选择）。
+       */
+      if (next.length) setSelectedIds(next);
+    }
+    /**
+     * 工具栏目标 = **对被框选卡片集合做 100ms 停留防抖**：
+     * 目标一变就重置定时器，只有"框住的卡 100ms 没变"才采纳一次。
+     * 这样拖动期不会去追"半张矩形"的中间态（那是入框次序造成的，
+     * 每次都不一样），停住/稳定下来之后才飞一次，动画可复现。
+     */
+    if (hadToolbarRef.current && toolbarElRef.current && hit.box) {
+      liveTargetRef.current = toolbarTargetFor(
+        hit.box.minX,
+        hit.box.maxX,
+        hit.box.minY,
+        hit.box.maxY,
+        body.clientWidth,
+        body.scrollHeight,
+        toolbarW,
+        toolbarH,
+      );
+      window.clearTimeout(liveTargetTimerRef.current);
+      liveTargetTimerRef.current = window.setTimeout(() => {
+        if (liveTargetRef.current) setToolbarTargetNow(liveTargetRef.current);
+      }, TOOLBAR_TARGET_SETTLE_MS);
+    }
+  };
   const armMarqueeFrame = () => {
-    if (marqueeRafRef.current) return;
-    marqueeRafRef.current = requestAnimationFrame(() => {
-      marqueeRafRef.current = 0;
-      const m = pendingMarqueeRef.current;
-      if (m) {
-        setMarquee(m);
-        // 实时框选：拖动过程中同步高亮被框住的卡片
-        const body = bodyRef.current;
-        if (body) {
-          const hit = collectMarquee(m, body, viewRef.current);
-          const next = hit.ids;
-          // 实时高亮直接改 DOM class，避免每帧触发 React 重渲；
-          // React 状态低频提交，松手再最终同步一次。
-          const liveSet = new Set(next);
-          markLiveSelection(body, viewRef.current, liveSet);
-          const now = performance.now();
-          if (now - lastLiveCommitRef.current > 90) {
-            lastLiveCommitRef.current = now;
-            /**
-             * 拖动过程中**不允许**把选中集合提交成空：渲染条件里有
-             * `selectedIds.length > 0`，一旦提交空集，工具栏会被 AnimatePresence
-             * 卸载、下一帧再挂回来，观感是工具栏在拖动中忽隐忽现，
-             * 而且重挂后会走"首次出现直接就位"，出现单帧几十像素的硬跳。
-             * 抬手时才用最终结果收尾（那时允许清空，点空白=取消选择）。
-             */
-            if (next.length) setSelectedIds(next);
-          }
-          /**
-           * 工具栏目标 = **对被框选卡片集合做 100ms 停留防抖**：
-           * 目标一变就重置定时器，只有"框住的卡 100ms 没变"才采纳一次。
-           * 这样拖动期不会去追"半张矩形"的中间态（那是入框次序造成的，
-           * 每次都不一样），停住/稳定下来之后才飞一次，动画可复现。
-           */
-          if (hadToolbarRef.current && toolbarElRef.current && hit.box) {
-            liveTargetRef.current = toolbarTargetFor(
-              hit.box.minX,
-              hit.box.maxX,
-              hit.box.minY,
-              hit.box.maxY,
-              body.clientWidth,
-              body.scrollHeight,
-              toolbarW,
-              toolbarH,
-            );
-            window.clearTimeout(liveTargetTimerRef.current);
-            liveTargetTimerRef.current = window.setTimeout(() => {
-              if (liveTargetRef.current) setToolbarTargetNow(liveTargetRef.current);
-            }, TOOLBAR_TARGET_SETTLE_MS);
-          }
-        }
-      }
-    });
+    marqueePacer.schedule();
   };
   armMarqueeRef.current = armMarqueeFrame;
 
@@ -385,8 +412,7 @@ export function useMarqueeSelection({
   }, []);
 
   const onBodyPointerUp = () => {
-    window.cancelAnimationFrame(marqueeRafRef.current);
-    marqueeRafRef.current = 0;
+    marqueePacer.cancel();
     const s = marqueeStartRef.current;
     const body = bodyRef.current;
     // pendingMarqueeRef 在 pointermove 里同步写入最新坐标且只在抬手时清空，
@@ -401,7 +427,7 @@ export function useMarqueeSelection({
     setMarquee(null);
     if (!s || !body || !m) return;
     // 实时框选期间已同步；抬手用最终矩形收尾（点空白时 helper 返回空 = 清空选择）
-    const hit = collectMarquee(m, body, viewRef.current);
+    const hit = collectMarquee(m, body, viewRef.current, undefined, true);
     setSelectedIds(hit.ids);
     /**
      * 抬手时**必须**用最终命中集合再写一次目标。
@@ -556,10 +582,8 @@ export function useMarqueeSelection({
      */
     if (marqueeStartRef.current) return;
     if (!toolbarTarget) {
-      if (toolbarAnimRef.current) {
-        cancelAnimationFrame(toolbarAnimRef.current.raf);
-        toolbarAnimRef.current = null;
-      }
+      flightPacer.cancel();
+      toolbarAnimRef.current = null;
       toolbarTargetRef.current = null;
       toolbarPosRef.current = null;
       toolbarLastTsRef.current = 0;
@@ -571,20 +595,18 @@ export function useMarqueeSelection({
 
   useEffect(
     () => () => {
-      if (toolbarAnimRef.current) cancelAnimationFrame(toolbarAnimRef.current.raf);
+      flightPacer.cancel();
       toolbarAnimRef.current = null;
     },
-    [],
+    [flightPacer],
   );
 
   // 稳定引用：App 的同步 effect 以这两个回调为依赖，每次渲染新引用会反复执行。
   const cancelToolbarAnim = useCallback(() => {
-    if (toolbarAnimRef.current) {
-      cancelAnimationFrame(toolbarAnimRef.current.raf);
-      toolbarAnimRef.current = null;
-    }
+    flightPacer.cancel();
+    toolbarAnimRef.current = null;
     toolbarLastTsRef.current = 0;
-  }, []);
+  }, [flightPacer]);
   const bumpSelGeomTick = useCallback(() => setSelGeomTick((v) => v + 1), []);
 
   return {
@@ -593,6 +615,7 @@ export function useMarqueeSelection({
     copyOpen,
     setCopyOpen,
     marquee,
+    marqueeBoxRef,
     marqueeToolbarSuppressed: !!marquee && !hadToolbarRef.current,
     selGeom,
     selGeomReady,

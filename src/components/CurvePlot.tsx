@@ -132,14 +132,17 @@ function CurvePlot({
 
   const plotTop = dbY(yTop, yTop, yBottom);
   const plotBottom = dbY(yBottom, yTop, yBottom);
-  const { hoverPt, tipPos, tipLeaving, svgRef, tipRef, onSvgMove, onMouseLeave } = useCurveHover({
-    blocks,
-    fs,
-    curveW,
-    yTop,
-    yBottom,
-    preampGainDb,
-  });
+  const hoverLayerRef = useRef<SVGSVGElement | null>(null);
+  const { hoverPt, tipPos, tipLeaving, svgRef, tipRef, onSvgMove, onMouseLeave } =
+    useCurveHover({
+      blocks,
+      fs,
+      curveW,
+      yTop,
+      yBottom,
+      preampGainDb,
+      overlayRef: hoverLayerRef,
+    });
 
   return (
     <>
@@ -162,6 +165,17 @@ function CurvePlot({
       >
         <CurveGrid curveW={curveW} yTop={yTop} yBottom={yBottom} />
         <path ref={pathRef} d={curveD} fill="none" stroke="var(--curve-path)" strokeWidth="2" />
+      </svg>
+      {/* 十字线独立成层：悬停移动只重绘该覆盖层，不连带玻璃卡主 SVG */}
+      <svg
+        ref={hoverLayerRef}
+        className="curve-hover-layer"
+        viewBox={`0 0 ${curveW} 220`}
+        height="220"
+        preserveAspectRatio="none"
+        aria-hidden="true"
+        style={{ width: `${curveW}px`, height: "220px" }}
+      >
         {hoverPt && (
           <>
             <line

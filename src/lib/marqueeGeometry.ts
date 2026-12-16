@@ -31,8 +31,8 @@ export function contentPoint(
   body: HTMLElement,
   clientX: number,
   clientY: number,
+  rect: DOMRect = body.getBoundingClientRect(),
 ): { x: number; y: number } {
-  const rect = body.getBoundingClientRect();
   return {
     x: clientX - rect.left + body.scrollLeft,
     y: clientY - rect.top + body.scrollTop,
@@ -101,11 +101,13 @@ export function collectMarquee(
   m: MarqueeRect,
   body: HTMLElement,
   view: ViewMode,
+  bodyRect?: DOMRect,
+  markLive = false,
 ): {
   ids: string[];
   box: { minX: number; maxX: number; minY: number; maxY: number } | null;
 } {
-  const rect = body.getBoundingClientRect();
+  const rect = bodyRect ?? body.getBoundingClientRect();
   const x1 = Math.min(m.x1, m.x2) - body.scrollLeft;
   const x2 = Math.max(m.x1, m.x2) - body.scrollLeft;
   const y1 = Math.min(m.y1, m.y2) - body.scrollTop;
@@ -122,20 +124,24 @@ export function collectMarquee(
     `[data-view="${view}"]`,
   ) ?? body;
   scope.querySelectorAll<HTMLElement>("[data-dnd-id]").forEach((el) => {
-    if (el.dataset.dndGroup === "effects") return;
-    const r = el.getBoundingClientRect();
-    const rx = r.left - rect.left;
-    const ry = r.top - rect.top;
-    if (rx < x2 && rx + r.width > x1 && ry < y2 && ry + r.height > y1) {
-      const id = el.dataset.dndId;
-      if (id) {
-        ids.push(id);
-        minX = Math.min(minX, rx + body.scrollLeft);
-        maxX = Math.max(maxX, rx + r.width + body.scrollLeft);
-        minY = Math.min(minY, ry + body.scrollTop);
-        maxY = Math.max(maxY, ry + r.height + body.scrollTop);
+    const id = el.dataset.dndId;
+    let hit = false;
+    if (el.dataset.dndGroup !== "effects") {
+      const r = el.getBoundingClientRect();
+      const rx = r.left - rect.left;
+      const ry = r.top - rect.top;
+      if (rx < x2 && rx + r.width > x1 && ry < y2 && ry + r.height > y1) {
+        if (id) {
+          hit = true;
+          ids.push(id);
+          minX = Math.min(minX, rx + body.scrollLeft);
+          maxX = Math.max(maxX, rx + r.width + body.scrollLeft);
+          minY = Math.min(minY, ry + body.scrollTop);
+          maxY = Math.max(maxY, ry + r.height + body.scrollTop);
+        }
       }
     }
+    if (markLive) el.classList.toggle("is-selected", hit);
   });
   return {
     ids,

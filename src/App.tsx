@@ -211,6 +211,7 @@ export default function App() {
     copyOpen,
     setCopyOpen,
     marquee,
+    marqueeBoxRef,
     marqueeToolbarSuppressed,
     selGeom,
     selGeomReady,
@@ -431,7 +432,7 @@ export default function App() {
                 />
               )}
             </AnimatePresence>
-            {marquee && <MarqueeBox marquee={marquee} />}
+            {marquee && <MarqueeBox marquee={marquee} boxRef={marqueeBoxRef} />}
             </div>
             )}
               </div>

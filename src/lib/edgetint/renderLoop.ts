@@ -7,6 +7,7 @@ import { ensureCanvas } from "./canvasPool";
 import { targetVisibility } from "./renderBuffer";
 import { paintLayerPair, tintBound } from "./renderLayers";
 import { applyScrollTranslate, guardTick } from "./renderGuard";
+import { FOLLOW_MIN_MS } from "../framePacer";
 
 export { targetVisibility, renderToPanelBuffer } from "./renderBuffer";
 export { paintLayerPair } from "./renderLayers";
@@ -15,6 +16,11 @@ export function paint(): void {
   ST.raf = 0;
   try {
     if (!ST.running || !ST.targets.size) return;
+    const now = performance.now();
+    if (ST.lastPaintAt > 0 && now - ST.lastPaintAt < FOLLOW_MIN_MS) {
+      ST.raf = requestAnimationFrame(paint);
+      return;
+    }
     ST.fadePending = false;
     // 同一帧内的样式读数缓存：入口整体作废（下方所有 getComputedStyle
     // 复合读数在本次 paint 内只算一次）
@@ -97,7 +103,7 @@ export function paint(): void {
 
 export function schedule(mode: "tool" | "full" = "full"): void {
   if (!ST.running) return;
-  ST.paintMode = mode;
+  if (mode === "full" || ST.paintMode !== "full") ST.paintMode = mode;
   if (ST.raf) return;
   ST.raf = requestAnimationFrame(paint);
 }
@@ -209,102 +215,93 @@ export function start(): void {
     attributes: true,
     attributeFilter: ["data-theme"],
   });
+  const syncStyleWatch = () => {
+    const obs = ST.styleObserver;
+    if (!obs) return;
+    obs.disconnect();
+    document
+      .querySelectorAll<HTMLElement>(".view-stage, .fx-toolbar")
+      .forEach((el) => {
+        obs.observe(el, { attributes: true, attributeFilter: ["style"] });
+      });
+  };
+  ST.styleObserver = new MutationObserver((records) => {
+    let toolbarMoved = false;
+    let viewStyleChanged = false;
+    for (const m of records) {
+      const target = m.target;
+      if (!(target instanceof HTMLElement)) continue;
+      if (target.classList.contains("fx-toolbar")) toolbarMoved = true;
+      else if (target.classList.contains("view-stage")) viewStyleChanged = true;
+    }
+    if (toolbarMoved) {
+      // 位移的同帧对齐由锚点补偿守卫承担，这里只做合并调度。
+      schedule("tool");
+      return;
+    }
+    if (viewStyleChanged && !ST.viewAnimUntil) {
+      ST.viewAnimUntil = performance.now() + 420;
+      schedule("full");
+    }
+  });
   ST.layoutObserver = new MutationObserver((records) => {
-    const toolbarMoved = records.some(
-      (m) =>
-        m.type === "attributes" &&
-        m.attributeName === "style" &&
-        m.target instanceof HTMLElement &&
-        m.target.classList.contains("fx-toolbar"),
-    );
-    const selectionChanged = records.some(
-      (m) =>
-        m.type === "attributes" &&
-        m.attributeName === "class" &&
-        m.target instanceof HTMLElement &&
-        m.target.hasAttribute("data-dnd-id"),
-    );
-    const structureChanged =
-      records.some(
-        (m) =>
-          m.type === "childList" ||
-          (m.type === "attributes" &&
-            (m.attributeName === "data-dnd-id" ||
-              m.attributeName === "data-dnd-group")),
-      ) ||
-      // 视图常驻后切换视图只改 .view-stage 的类名：光源集合换了，必须重取卡片
-      records.some(
-        (m) =>
-          m.type === "attributes" &&
-          m.attributeName === "class" &&
-          m.target instanceof HTMLElement &&
-          m.target.classList.contains("view-stage"),
-      );
-    const viewStyleChanged = records.some(
-      (m) =>
-        m.type === "attributes" &&
-        m.attributeName === "style" &&
-        m.target instanceof HTMLElement &&
-        // 只认 view-stage 元素自身的样式变化（视图切换的滑动动画写在
-        // stage 上）。用 closest('.view-stage') 会把所有后代算进来：
-        // 曲线信息浮窗（curve-tip）逐 mousemove 写 style，每帧都被判成
-        // 视图动画 → 每帧全量重画，浮窗帧数被自己的联动拖垮（WebGL
-        // 接入后染色常开才暴露）。420ms 驱动链已覆盖切换窗口内的子级
-        // 变化，后代逐帧样式由父级驱动覆盖。
-        m.target.classList.contains("view-stage"),
-    );
-    const dragStyleChanged = records.some(
-      (m) =>
-        m.type === "attributes" &&
-        m.attributeName === "style" &&
-        m.target instanceof HTMLElement &&
-        m.target.hasAttribute("data-dnd-id"),
-    );
+    const inFx = (target: EventTarget | null): boolean =>
+      target instanceof Element &&
+      !!target.closest(".fx-curve, .fx-dev, .fx-toolbar");
+    let structureChanged = false;
+    let selectionChanged = false;
+    for (const m of records) {
+      if (m.type === "childList") {
+        // 玻璃卡与工具栏内部的子节点增减（十字线、提示文本、按钮）不改变目标集合；
+        // 框选矩形的挂载/卸载同理，只是拖动起止瞬间的临时覆盖层。
+        const nodes = [...m.addedNodes, ...m.removedNodes];
+        const onlyMarqueeBox =
+          nodes.length > 0 &&
+          nodes.every(
+            (n) =>
+              n instanceof Element && n.classList.contains("marquee-box"),
+          );
+        if (!inFx(m.target) && !onlyMarqueeBox) structureChanged = true;
+        continue;
+      }
+      if (m.type !== "attributes") continue;
+      const target = m.target;
+      if (!(target instanceof HTMLElement)) continue;
+      if (
+        m.attributeName === "data-dnd-id" ||
+        m.attributeName === "data-dnd-group"
+      ) {
+        structureChanged = true;
+      } else if (m.attributeName === "class") {
+        if (target.classList.contains("view-stage")) structureChanged = true;
+        else if (target.hasAttribute("data-dnd-id")) selectionChanged = true;
+      }
+    }
     if (structureChanged) {
       refreshCardNodes();
       // 卡片增减会改变光源集合，必须重绘一次。代数 +1 让所有面板缓冲失效，
       // 复用窗口放宽后光靠重绘调度拦不住旧配色滞留。
       ST.bufGen += 1;
+      syncStyleWatch();
       schedule("full");
     }
-    if (toolbarMoved) {
-      // 位移的同帧对齐已由锚点补偿守卫承担（guard 逐帧 translate，帧 dump
-      // 实证 锚点+translate==本体 每帧相等）。对每次 transform 写入做同步
-      // 全量重画会让飞行期每帧两次 paint（同步 tool + 选中链 full），
-      // 是「呼出工具栏帧数暴降」的主因之一。降级为合并调度（每帧至多一次）。
-      schedule("tool");
-      return;
-    }
-    if (viewStyleChanged) {
-      if (!ST.viewAnimUntil) {
-        ST.viewAnimUntil = performance.now() + 420;
-        schedule("full");
-      }
-      return;
-    }
-    if (dragStyleChanged) {
-      return;
-    }
     if (selectionChanged) {
-      // 真移动（框选对象改变 = 光源集合变化）：立即全量触发。
-      // 工具栏逐帧驱动（本体跟随）；原120ms 防抖是 canvas2d 时代「全量
-      // 重画很贵」的遗留。现在未变化面板走复用零成本、变化面板走
-      // fading 分相重画，防抖只会给真移动贡献一拍延迟。尾部保留一次
-      // 扫描兜底（连续切换时清掉半截状态）。
+      // 真移动（框选对象改变 = 光源集合变化）：选中代数 +1 让面板跳过复用窗，
+      // 首个跟随帧重采样；工具栏逐帧驱动，尾部保留一次扫描兜底。
+      ST.selectionGen += 1;
       driveFor(320, "tool");
       schedule("full");
       window.clearTimeout(ST.selectionTimer);
       ST.selectionTimer = window.setTimeout(() => schedule("full"), 120);
-      return;
     }
-    if (!records.length) return;
   });
   ST.layoutObserver.observe(document.body, {
     childList: true,
     subtree: true,
     attributes: true,
-    attributeFilter: ["class", "style", "data-dnd-id", "data-dnd-group"],
+    attributeFilter: ["class", "data-dnd-id", "data-dnd-group"],
   });
+  syncStyleWatch();
   schedule();
   // HMR/刷新后 DOM 可能晚于模块初始化：分几拍再全量采样，
   // 避免“要滚动一下才开始染色”。
@@ -338,8 +335,11 @@ export function stop(): void {
   ST.prevToolDirty = null;
   ST.themeObserver?.disconnect();
   ST.themeObserver = null;
+  ST.styleObserver?.disconnect();
+  ST.styleObserver = null;
   ST.layoutObserver?.disconnect();
   ST.layoutObserver = null;
+  ST.selectionGen = 0;
   ST.colorCache = new WeakMap();
   ST.panelBuffers = new WeakMap();
   ST.paintCache.clear();

@@ -1,5 +1,5 @@
 // 边缘染色的光源采集：曲线点源、卡片强调色与环带/内光的状态数组。
-import { isDark, parseColor } from "./geometry";
+import { CURVE_POINT_HALF, CURVE_POINT_POWER, isDark, parseColor } from "./geometry";
 import type { ColorSource, Rgb } from "./geometry";
 import type { InnerState } from "./primitives";
 import { ST, csOf, rootColorCached } from "./state";
@@ -36,8 +36,13 @@ export function curvePointSources(): ColorSource[] {
     const p = path.getPointAtLength(Math.min(len, d));
     const s = p.matrixTransform(ctm);
     pts.push({
-      r: new DOMRect(s.x - 4, s.y - 4, 8, 8),
-      power: 1.8,
+      r: new DOMRect(
+        s.x - CURVE_POINT_HALF,
+        s.y - CURVE_POINT_HALF,
+        CURVE_POINT_HALF * 2,
+        CURVE_POINT_HALF * 2,
+      ),
+      power: CURVE_POINT_POWER,
       inner: true,
       color,
     });

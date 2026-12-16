@@ -38,6 +38,15 @@
   margin-left: -10px;
 }
 
+.curve-wrap > svg.curve-hover-layer {
+  position: absolute;
+  left: 0;
+  top: 0;
+  margin-left: 0;
+  pointer-events: none;
+  will-change: transform;
+}
+
 .curve-wrap > svg > path,
 .curve-wrap > svg > circle,
 .curve-wrap > svg > line {

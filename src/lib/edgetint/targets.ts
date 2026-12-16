@@ -182,15 +182,13 @@ export function startAuto(): void {
   } else {
     document.addEventListener("DOMContentLoaded", syncTargets, { once: true });
   }
-  // 兜底扫描：不依赖 MutationObserver 时序，300ms 陈旧度上限；
-  // 区别是扫描本身只做「集合 + 几何指纹」比较，没有变化就完全不重绘。
-  ST.autoScanTimer = window.setInterval(syncTargets, 300);
+  // 目标集合随 DOM 结构变化由上面的 MutationObserver 驱动；窗口重新聚焦时补扫一次。
+  window.addEventListener("focus", syncTargets);
 }
 
 export function stopAuto(): void {
   ST.autoStarted = false;
-  window.clearInterval(ST.autoScanTimer);
-  ST.autoScanTimer = 0;
+  window.removeEventListener("focus", syncTargets);
   if (ST.autoScanRaf) cancelAnimationFrame(ST.autoScanRaf);
   ST.autoScanRaf = 0;
   ST.scanSig = "";

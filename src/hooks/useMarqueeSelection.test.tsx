@@ -117,7 +117,14 @@ function mountMarquee(over: RigOptions = {}) {
         setActiveChannel,
         toolbarHidden: false,
       }),
-    (api: MarqueeApi) => <div ref={api.toolbarElRef} data-testid="toolbar" />,
+    (api: MarqueeApi) => (
+      <>
+        <div ref={api.toolbarElRef} data-testid="toolbar" />
+        {api.marquee && (
+          <div ref={api.marqueeBoxRef} data-testid="marquee" />
+        )}
+      </>
+    ),
   );
   const toolbar = h.container.querySelector<HTMLDivElement>("[data-testid='toolbar']")!;
   rectOf(toolbar, makeRect(0, 0, 280, 64));
@@ -172,6 +179,18 @@ function flushFrame() {
   act(() => clock.flushOne());
 }
 
+/** 读取框选矩形 DOM 的内联样式（拖动期由 hook 直接写样式）。 */
+function boxStyle(rig: ReturnType<typeof mountMarquee>) {
+  const el = rig.h.current.marqueeBoxRef.current;
+  expect(el).toBeTruthy();
+  return {
+    left: el!.style.left,
+    top: el!.style.top,
+    width: el!.style.width,
+    height: el!.style.height,
+  };
+}
+
 describe("useMarqueeSelection 启动与实时框选", () => {
   it("空白按下记录起点并捕获指针，左键之外的按键不启动框选", () => {
     const rig = mountMarquee();
@@ -204,7 +223,12 @@ describe("useMarqueeSelection 启动与实时框选", () => {
     // 首个 rAF 到期前端上无新框选矩形。
     expect(rig.h.current.marquee).toEqual({ x1: 50, y1: 50, x2: 50, y2: 50 });
     flushFrame();
-    expect(rig.h.current.marquee).toEqual({ x1: 50, y1: 50, x2: 400, y2: 200 });
+    expect(boxStyle(rig)).toEqual({
+      left: "50px",
+      top: "50px",
+      width: "350px",
+      height: "150px",
+    });
     expect(rig.cards.a.classList.contains("is-selected")).toBe(true);
     expect(rig.cards.b.classList.contains("is-selected")).toBe(true);
     expect(rig.cards.c.classList.contains("is-selected")).toBe(false);
@@ -230,7 +254,12 @@ describe("useMarqueeSelection 启动与实时框选", () => {
     advanceTime(100);
     move(rig.h.current, 250, 150);
     flushFrame();
-    expect(rig.h.current.marquee).toEqual({ x1: 170, y1: 130, x2: 370, y2: 230 });
+    expect(boxStyle(rig)).toEqual({
+      left: "170px",
+      top: "130px",
+      width: "200px",
+      height: "100px",
+    });
     // 内容框 170..370 × 130..230 命中 a(100..250,100..180) 与 b(300..450,100..180)。
     expect(rig.h.current.selectedIds).toEqual(["a", "b"]);
   });
@@ -247,7 +276,7 @@ describe("useMarqueeSelection 抬手结算与点空白", () => {
     expect(clock.cancelledIds.length).toBe(cancelledBefore + 1);
     expect(rig.h.current.marquee).toBeNull();
     expect(rig.h.current.selectedIds).toEqual(["a", "b"]);
-    expect(rig.cards.a.classList.contains("is-selected")).toBe(false);
+    expect(rig.cards.a.classList.contains("is-selected")).toBe(true);
     flushFrame();
     expect(rig.h.current.marquee).toBeNull();
     expect(rig.h.current.selectedIds).toEqual(["a", "b"]);
@@ -273,7 +302,12 @@ describe("useMarqueeSelection 抬手结算与点空白", () => {
     advanceTime(100);
     move(rig.h.current, 52, 52);
     flushFrame();
-    expect(rig.h.current.marquee).toEqual({ x1: 50, y1: 50, x2: 52, y2: 52 });
+    expect(boxStyle(rig)).toEqual({
+      left: "50px",
+      top: "50px",
+      width: "2px",
+      height: "2px",
+    });
     up(rig.h.current);
     expect(rig.h.current.selectedIds).toEqual([]);
     expect(rig.h.current.marquee).toBeNull();

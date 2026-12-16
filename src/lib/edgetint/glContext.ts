@@ -8,8 +8,10 @@ export const glState: {
   prog: WebGLProgram | null;
   buf: WebGLBuffer | null;
   locs: Record<string, WebGLUniformLocation | null>;
+  /** 顶点属性位置：程序链接后缓存一次，条带绘制直接复用。 */
+  attrs: Record<string, number>;
   lost: boolean;
-} = { canvas: null, gl: null, prog: null, buf: null, locs: {}, lost: false };
+} = { canvas: null, gl: null, prog: null, buf: null, locs: {}, attrs: {}, lost: false };
 
 /** 上下文丢失后重建的调度：等驱动恢复事件，或在恢复前拒绝绘制。 */
 function disposeGlResources(g: WebGLRenderingContext) {
@@ -30,6 +32,7 @@ function disposeGlResources(g: WebGLRenderingContext) {
   glState.prog = null;
   glState.buf = null;
   glState.locs = {};
+  glState.attrs = {};
 }
 
 export function ensureGl(): WebGLRenderingContext | null {
@@ -84,6 +87,10 @@ export function ensureGl(): WebGLRenderingContext | null {
     uClipRadius: g.getUniformLocation(glState.prog, "uClipRadius"),
     uProfile: g.getUniformLocation(glState.prog, "uProfile"),
   };
+  glState.attrs = {};
+  for (const name of ["aPos", "aEdge", "aSd", "aHalf", "aAlpha", "aRgb"]) {
+    glState.attrs[name] = g.getAttribLocation(glState.prog, name);
+  }
   g.enable(g.BLEND);
   // 预乘 alpha 的标准 over：多条带在同一画布上依次叠加也语义正确
   g.blendFunc(g.ONE, g.ONE_MINUS_SRC_ALPHA);

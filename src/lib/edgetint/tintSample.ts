@@ -3,6 +3,8 @@ import {
   COLOR_K,
   COVERED_DIM,
   COVERED_INNER_DIM,
+  CURVE_POINT_HALF,
+  CURVE_POINT_POWER,
   CURVE_RING_DIM,
   FADE_K,
   INNER_SAMPLE_R,
@@ -12,17 +14,18 @@ import {
   SAMPLE_R,
   SHADE_OUT_SMOOTH_R,
   SHADE_SMOOTH_R,
+  distToBorder,
+  distToRect,
   insetRing,
   mapRingToReference,
   panelBaseLum,
   panelRectsForTool,
   ringBaseRgb,
   ringPoints,
-  sampleColor,
   scaleK,
   smoothstep,
 } from "./geometry";
-import type { Rgb, RingPoint } from "./geometry";
+import type { ColorSource, EdgeSample, Rgb, RingPoint } from "./geometry";
 import { isToolbar, sampleColorGrid, sampleLumGrid } from "./primitives";
 import type { InnerState, LightSet } from "./primitives";
 import { ST, csOf, paintEntryOf, rootColorCached } from "./state";
@@ -31,6 +34,67 @@ import { stateForInner, stateForRing } from "./tintSources";
 // 描边亮度路径平滑的可复用缓冲（每采样建数组会在滚动期制造 GC 抖动）
 let smoothCum: Float64Array | null = null;
 let smoothOut: Float64Array | null = null;
+/** 采样中间量复用缓冲：按需要扩容，复用前缀，避免每帧分配多组长数组。 */
+let rawGlScratch: Float64Array | null = null;
+let cumLenScratch: Float64Array | null = null;
+let shadeGlScratch: Float64Array | null = null;
+let rawShScratch: Float64Array | null = null;
+function scratchF64(prev: Float64Array | null, n: number): Float64Array {
+  return prev && prev.length >= n ? prev : new Float64Array(n);
+}
+
+/**
+ * 曲线点采样：路径按频率从左到右绘制，点中心 x 单调不减；
+ * 二分定位 [x - sr - 半宽, x + sr + 半宽] 窗口，跳过必然 w=0 的点。
+ * 权重公式与累加顺序与逐点扫描一致。
+ */
+export function sampleCurveAt(
+  x: number,
+  y: number,
+  pts: ColorSource[],
+  radius: number,
+): EdgeSample {
+  const n = pts.length;
+  if (!n) return null;
+  const sr = radius * Math.sqrt(CURVE_POINT_POWER);
+  const minCx = x - sr - CURVE_POINT_HALF;
+  const maxCx = x + sr + CURVE_POINT_HALF;
+  let lo = 0;
+  let hi = n;
+  while (lo < hi) {
+    const mid = (lo + hi) >> 1;
+    const r = pts[mid].r;
+    const cx = r.left + r.width / 2;
+    if (cx <= minCx) lo = mid + 1;
+    else hi = mid;
+  }
+  let wSum = 0;
+  let wMax = 0;
+  let r = 0;
+  let g = 0;
+  let b = 0;
+  for (let i = lo; i < n; i++) {
+    const c = pts[i];
+    const cr = c.r;
+    if (cr.left + cr.width / 2 >= maxCx) break;
+    const d = c.border ? distToBorder(x, y, cr) : distToRect(x, y, cr);
+    const p = c.power ?? 1;
+    const csr = radius * Math.sqrt(p);
+    if (d >= csr) continue;
+    const w = Math.pow(1 - d / csr, 2) * p;
+    if (w <= 0) continue;
+    wSum += w;
+    if (w > wMax) wMax = w;
+    r += c.color.r * w;
+    g += c.color.g * w;
+    b += c.color.b * w;
+  }
+  if (wSum <= 0) return null;
+  return {
+    c: { r: r / wSum, g: g / wSum, b: b / wSum },
+    s: Math.min(2.4, wMax),
+  };
+}
 
 /** 采样产物：语义层（淡入状态已推进）与栅格层之间的唯一契约。 */
 export interface PanelSample {
@@ -124,7 +188,8 @@ export function samplePanel(
   let maxDelta = 0;
   const st = stateForRing(el, pts.length);
   const ist = stateForInner(el, mainPts.length);
-  const rawGl = new Array<number>(mainPts.length).fill(0);
+  const rawGl = scratchF64(rawGlScratch, mainPts.length);
+  rawGlScratch = rawGl;
   const outsideFade = (sourceRect: DOMRect): number => {
     const gap = Math.max(
       rect.left - sourceRect.right,
@@ -148,7 +213,7 @@ export function samplePanel(
         y >= p.top - 4 &&
         y <= p.bottom + 4,
     );
-    const curveSample = sampleColor(x, y, nearCurve, SAMPLE_R);
+    const curveSample = sampleCurveAt(x, y, nearCurve, SAMPLE_R);
     // 工具栏叠在曲线/设备卡上时，底下的整卡描边/底色已被玻璃模糊，
     // 视觉上仍清晰的只有开关/圆点/chip，因此只采 inner 光源。
     const rawCardSample = sampleColorGrid(
@@ -279,7 +344,7 @@ export function samplePanel(
     // 必须短路：无条件采样会让每个内圈点遍历整条曲线点集，视图切换
     // 全量重画时每帧都吃 O(内圈点×曲线点)，这是视图切换掉帧的元凶。
     const curveSample = toolOverPanel
-      ? sampleColor(glowP.x, glowP.y, nearCurve, curveR)
+      ? sampleCurveAt(glowP.x, glowP.y, nearCurve, curveR)
       : null;
     const curveLit = curveSample;
     // 多光混色：同环带，强度取 max，颜色按强度加权
@@ -335,10 +400,11 @@ export function samplePanel(
     }
   }
 
-  const rawN = rawGl.length;
+  const rawN = mainPts.length;
   // 主路径在圆角处点距约 2px、直边约 8px，固定点数窗口算出的局部峰值
   // 否则圆角/直边的暗部形状会不一致。按路径弧长开窗。
-  const cumLen = new Array<number>(rawN);
+  const cumLen = scratchF64(cumLenScratch, rawN);
+  cumLenScratch = cumLen;
   cumLen[0] = 0;
   for (let i = 1; i < rawN; i++) {
     cumLen[i] =
@@ -356,7 +422,8 @@ export function samplePanel(
 
   // 平滑与局部峰值都沿整圈路径弧长开窗（跨圆角/直边边界连续），
   // 避免光源靠近圆角时在段边界被切成孤立暗点。
-  const shadeGl = new Array<number>(rawN);
+  const shadeGl = scratchF64(shadeGlScratch, rawN);
+  shadeGlScratch = shadeGl;
   for (let i = 0; i < rawN; i++) {
     let sum = rawGl[i];
     let wsum = 1;
@@ -374,8 +441,9 @@ export function samplePanel(
     shadeGl[i] = sum / wsum;
   }
 
-  const rawSh = new Array<number>(rawN).fill(0);
-  for (let i = 0; i < rawGl.length; i++) {
+  const rawSh = scratchF64(rawShScratch, rawN);
+  rawShScratch = rawSh;
+  for (let i = 0; i < rawN; i++) {
     const glDelta = rawGl[i] - ist.gl[i];
     ist.gl[i] += glDelta * fadeK;
     if (Math.abs(glDelta) > 0.004) ST.fadePending = true;

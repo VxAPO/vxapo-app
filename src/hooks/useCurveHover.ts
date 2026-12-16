@@ -6,11 +6,13 @@ import {
   useRef,
   useState,
   type MouseEvent,
+  type RefObject,
 } from "react";
 import type { Block } from "../lib/model";
 import { snapPx } from "../lib/snap";
 import { dbY, logX } from "../lib/curve";
 import { bandDbCached } from "../lib/rbj";
+import { createFramePacer } from "../lib/framePacer";
 import {
   computeTipPos,
   type HoverPt,
@@ -40,6 +42,8 @@ interface UseCurveHoverOptions {
   yTop: number;
   yBottom: number;
   preampGainDb: number;
+  /** 独立覆盖层 SVG：承接十字线，使指针移动只重绘该覆盖层 */
+  overlayRef?: RefObject<SVGSVGElement | null>;
 }
 
 /** 曲线悬停点与悬浮卡：几何避让 + 基准切换平移 + 慢跟随动画。 */
@@ -50,6 +54,7 @@ export function useCurveHover({
   yTop,
   yBottom,
   preampGainDb,
+  overlayRef,
 }: UseCurveHoverOptions) {
   const [hoverPt, setHoverPt] = useState<HoverPt | null>(null);
   /** 退场期间为 true：卡片保留最后一次落点并播放淡出 */
@@ -61,12 +66,13 @@ export function useCurveHover({
   const tipRef = useRef<HTMLDivElement | null>(null);
   const tipTargetRef = useRef<{ x: number; y: number } | null>(null);
   const tipPosRef = useRef<{ x: number; y: number } | null>(null);
-  const tipRafRef = useRef<number | undefined>(undefined);
   const tipAnchorRef = useRef("");
   const geomRef = useRef<TipGeom | null>(null);
   /** 上一帧时间戳与当前速度：弹簧按真实 dt 积分 */
   const tipLastTsRef = useRef(0);
   const tipVelRef = useRef({ x: 0, y: 0 });
+  /** 弹簧循环是否在跑：节拍器 pending 在两次执行之间为 false，单独记账 */
+  const springRunningRef = useRef(false);
 
   const measureGeom = (): TipGeom | null => {
     const wrap = svgRef.current?.parentElement?.getBoundingClientRect();
@@ -80,46 +86,53 @@ export function useCurveHover({
     };
   };
 
-  const moveRafRef = useRef(0);
   const pendingPtRef = useRef<{ x: number; y: number } | null>(null);
+  const optsRef = useRef({ blocks, fs, curveW, yTop, yBottom, preampGainDb });
+  optsRef.current = { blocks, fs, curveW, yTop, yBottom, preampGainDb };
+  const sampleMoveRef = useRef<() => void>(() => {});
+  const movePacer = useMemo(
+    () => createFramePacer(() => sampleMoveRef.current()),
+    [],
+  );
 
-  /** 采集与重算合并到一帧一次：pointermove 可以比帧更快，中间值从未被渲染过。 */
+  /** 采样与重算合并到一帧一次，且不超过 120fps：pointermove 可以比帧更快。 */
+  sampleMoveRef.current = () => {
+    const pt = pendingPtRef.current;
+    pendingPtRef.current = null;
+    const svg = svgRef.current;
+    if (!pt || !svg) return;
+    const o = optsRef.current;
+    // 重新进入：退场动画立即结束，卡片从新落点开始跟随
+    window.clearTimeout(exitTimerRef.current);
+    setTipLeaving(false);
+    const svgRect = svg.getBoundingClientRect();
+    const px = pt.x - svgRect.left;
+    const py = pt.y - svgRect.top;
+    const viewX = (px / svgRect.width) * o.curveW;
+    const viewY = (py / svgRect.height) * 220;
+    const t = (viewX - 40) / (o.curveW - 80);
+    const f = 20 * Math.pow(10, t * 3);
+    const cl = Math.max(20, Math.min(20000, f));
+    const x = logX(cl, o.curveW);
+    let db = o.preampGainDb;
+    for (const b of o.blocks) {
+      if (!b.enabled) continue;
+      for (const band of b.bands) db += bandDbCached(cl, band, o.fs);
+    }
+    const clamped = Math.max(o.yBottom, Math.min(o.yTop, db));
+    setHoverPt({
+      x,
+      y: dbY(clamped, o.yTop, o.yBottom),
+      f: cl,
+      db,
+      cvx: viewX,
+      cvy: viewY,
+    });
+  };
+
   const onSvgMove = (e: MouseEvent<SVGSVGElement>) => {
     pendingPtRef.current = { x: e.clientX, y: e.clientY };
-    if (moveRafRef.current) return;
-    moveRafRef.current = requestAnimationFrame(() => {
-      moveRafRef.current = 0;
-      const pt = pendingPtRef.current;
-      pendingPtRef.current = null;
-      const svg = svgRef.current;
-      if (!pt || !svg) return;
-      // 重新进入：退场动画立即结束，卡片从新落点开始跟随
-      window.clearTimeout(exitTimerRef.current);
-      setTipLeaving(false);
-      const svgRect = svg.getBoundingClientRect();
-      const px = pt.x - svgRect.left;
-      const py = pt.y - svgRect.top;
-      const viewX = (px / svgRect.width) * curveW;
-      const viewY = (py / svgRect.height) * 220;
-      const t = (viewX - 40) / (curveW - 80);
-      const f = 20 * Math.pow(10, t * 3);
-      const cl = Math.max(20, Math.min(20000, f));
-      const x = logX(cl, curveW);
-      let db = preampGainDb;
-      for (const b of blocks) {
-        if (!b.enabled) continue;
-        for (const band of b.bands) db += bandDbCached(cl, band, fs);
-      }
-      const clamped = Math.max(yBottom, Math.min(yTop, db));
-      setHoverPt({
-        x,
-        y: dbY(clamped, yTop, yBottom),
-        f: cl,
-        db,
-        cvx: viewX,
-        cvy: viewY,
-      });
-    });
+    movePacer.schedule();
   };
 
   // 悬浮窗几何只在 hover 点/曲线尺寸变化时算一次，避免每次渲染跑两遍全段求和
@@ -141,8 +154,13 @@ export function useCurveHover({
     );
   }, [hoverPt, curveW, blocks, fs, yTop, yBottom, preampGainDb]);
 
-  // 悬浮窗跟随动画：指数趋近，比鼠标慢半拍、先快后慢；
-  // 基准点（上/下、左/右）切换时播一段满速 ease 平移，跨过轴线后回到慢跟随
+  const springStepRef = useRef<() => void>(() => {});
+  const springPacer = useMemo(
+    () => createFramePacer(() => springStepRef.current()),
+    [],
+  );
+
+  // 悬浮窗跟随动画：临界阻尼弹簧，按 120fps 封顶的跟随帧推进
   useLayoutEffect(() => {
     const el = tipRef.current;
     if (!hoverPt || !tipPos) {
@@ -152,9 +170,9 @@ export function useCurveHover({
       tipPosRef.current = null;
       tipVelRef.current = { x: 0, y: 0 };
       tipLastTsRef.current = 0;
-      if (tipRafRef.current != null) {
-        cancelAnimationFrame(tipRafRef.current);
-        tipRafRef.current = undefined;
+      if (springRunningRef.current) {
+        springPacer.cancel();
+        springRunningRef.current = false;
       }
       return;
     }
@@ -170,12 +188,21 @@ export function useCurveHover({
       tipVelRef.current = { x: 0, y: 0 };
       el.style.transform = `translate(${target.x}px, ${target.y}px)`;
     }
-    if (tipRafRef.current != null) return;
+    const layer = overlayRef?.current;
+    const g = geomRef.current;
+    if (layer && g && g.svg.width > 0 && g.svg.height > 0) {
+      layer.style.left = `${g.svg.left - g.wrap.left}px`;
+      layer.style.top = `${g.svg.top - g.wrap.top}px`;
+      layer.style.width = `${g.svg.width}px`;
+      layer.style.height = `${g.svg.height}px`;
+    }
+    if (springRunningRef.current) return;
+    springRunningRef.current = true;
     const step = () => {
       const node = tipRef.current;
       const t = tipTargetRef.current;
       if (!node || !t) {
-        tipRafRef.current = undefined;
+        springRunningRef.current = false;
         return;
       }
       const now = performance.now();
@@ -213,29 +240,28 @@ export function useCurveHover({
         tipVelRef.current = { x: 0, y: 0 };
         node.style.transform = `translate(${snapPx(t.x)}px, ${snapPx(t.y)}px)`;
         tipLastTsRef.current = 0;
-        tipRafRef.current = undefined;
+        springRunningRef.current = false;
         return;
       }
-      tipRafRef.current = requestAnimationFrame(step);
+      springPacer.schedule();
     };
-    tipRafRef.current = requestAnimationFrame(step);
-  }, [hoverPt, tipPos]);
+    springStepRef.current = step;
+    springPacer.schedule();
+  }, [hoverPt, tipPos, overlayRef, springPacer]);
 
   useEffect(
     () => () => {
-      if (tipRafRef.current != null) cancelAnimationFrame(tipRafRef.current);
-      if (moveRafRef.current) cancelAnimationFrame(moveRafRef.current);
+      movePacer.cancel();
+      springPacer.cancel();
+      springRunningRef.current = false;
       window.clearTimeout(exitTimerRef.current);
     },
-    [],
+    [movePacer, springPacer],
   );
 
   /** 离开图表：丢弃这一帧尚未处理的移动，避免移出后悬浮点又跳回来一次。 */
   const onMouseLeave = useCallback(() => {
-    if (moveRafRef.current) {
-      cancelAnimationFrame(moveRafRef.current);
-      moveRafRef.current = 0;
-    }
+    movePacer.cancel();
     pendingPtRef.current = null;
     // 有可复用的落点就播退场，没有（从未悬停）直接清空
     if (lastShownRef.current === null) {
@@ -248,7 +274,7 @@ export function useCurveHover({
       setTipLeaving(false);
       setHoverPt(null);
     }, TIP_EXIT_MS);
-  }, []);
+  }, [movePacer]);
 
   useEffect(() => {
     // 图表尺寸变化后重新测量，避免继续用旧几何

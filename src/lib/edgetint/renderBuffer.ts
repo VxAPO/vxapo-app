@@ -101,7 +101,7 @@ export function renderToPanelBuffer(
     const sc = document.createElement("canvas");
     const sk = sc.getContext("2d");
     if (!k || !sk) return null;
-    buf = { c, k, sc, sk, at: 0, reused: 0, x, y, w, h, dpr, gen: 0 };
+    buf = { c, k, sc, sk, at: 0, reused: 0, x, y, w, h, dpr, gen: 0, selGen: 0 };
     ST.panelBuffers.set(el, buf);
   }
   // 假移动（滚动平移）不触发重画：滚动时面板/工具栏与光源的相对几何
@@ -177,6 +177,7 @@ export function renderToPanelBuffer(
   if (
     buf.at > 0 &&
     buf.gen === ST.bufGen &&
+    buf.selGen === ST.selectionGen &&
     buf.reused < maxReuse &&
     now - buf.at < win
   ) {
@@ -185,6 +186,7 @@ export function renderToPanelBuffer(
   }
   // 真正要重画了：记录渲染代数；blit 位置沿用本次写入的当前 rect 值
   buf.gen = ST.bufGen;
+  buf.selGen = ST.selectionGen;
   // 距上次真实渲染过了多少个基准步：用于把褪色插值按时间推进（复用不改褪色时长）。
   // 仅当上帧仍在过渡（wasFading）才补偿，即「过渡途中被跳帧」。上帧已收敛、
   // 本帧刚探测到的新过渡从 1× 步长起步，避免以 3 倍步长起跳形成突变。

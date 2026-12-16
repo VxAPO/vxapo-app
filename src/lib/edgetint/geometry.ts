@@ -178,6 +178,10 @@ export function buildGrid<T extends { r: DOMRect }>(
 
 export const SAMPLE_R = 32;
 
+/** 曲线点光源的强度倍率与采样方形半径：路径按步长散成方形点光源。 */
+export const CURVE_POINT_POWER = 1.8;
+export const CURVE_POINT_HALF = 4;
+
 export const INNER_SAMPLE_R = 16;
 
 /** 玻璃（设备卡/曲线卡）盖住的光源：隔着盖板看到的开关/圆点/曲线的强度倍率 */

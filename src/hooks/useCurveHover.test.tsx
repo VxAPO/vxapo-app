@@ -57,6 +57,14 @@ function moveSvgTo(api: CurveApi, px: number, py: number) {
   });
 }
 
+/** 推进一个允许的跟随帧：假时钟前进 10ms（≥120fps 间隔）后执行队列中的 rAF 回调。 */
+function frame() {
+  act(() => {
+    vi.advanceTimersByTime(10);
+    clock.flushOne();
+  });
+}
+
 let clock: ReturnType<typeof installFrameClock>;
 
 beforeEach(() => {
@@ -86,9 +94,7 @@ describe("useCurveHover 指针采集", () => {
     moveSvgTo(h.current, 80, 70);
     expect(clock.scheduled).toBe(1);
     expect(h.current.hoverPt).toBeNull();
-    act(() => {
-      clock.flushOne();
-    });
+    frame();
     const pt = h.current.hoverPt!;
     expect(pt).not.toBeNull();
     expect(pt.cvx).toBeCloseTo(80, 6);
@@ -103,9 +109,7 @@ describe("useCurveHover 指针采集", () => {
   it("曲线采样频率夹在 20Hz..20kHz，纵坐标按 [yBottom, yTop] 夹取后的增益绘制", () => {
     const high = mountCurve({ preampGainDb: 30 });
     moveSvgTo(high.current, 400, 110);
-    act(() => {
-      clock.flushOne();
-    });
+    frame();
     const top = high.current.hoverPt!;
     expect(top.f).toBe(20000);
     expect(top.x).toBeCloseTo(logX(20000, CURVE_W), 6);
@@ -115,9 +119,7 @@ describe("useCurveHover 指针采集", () => {
 
     const low = mountCurve({ preampGainDb: -40 });
     moveSvgTo(low.current, 0, 110);
-    act(() => {
-      clock.flushOne();
-    });
+    frame();
     const bottom = low.current.hoverPt!;
     expect(bottom.f).toBe(20);
     expect(bottom.x).toBeCloseTo(logX(20, CURVE_W), 6);
@@ -130,9 +132,7 @@ describe("useCurveHover 悬浮卡避让", () => {
   it("首次悬停在曲线下方：卡片落在曲线点下方，水平居中不越出绘图区", () => {
     const h = mountCurve();
     moveSvgTo(h.current, 200, 200);
-    act(() => {
-      clock.flushOne();
-    });
+    frame();
     const pos = h.current.tipPos!;
     expect(pos).not.toBeNull();
     expect(pos.above).toBe(false);
@@ -145,9 +145,7 @@ describe("useCurveHover 悬浮卡避让", () => {
   it("靠左与靠右悬停：左边夹在 23Hz 刻度、右边夹在 12kHz 刻度", () => {
     const h = mountCurve();
     moveSvgTo(h.current, 0, 110);
-    act(() => {
-      clock.flushOne();
-    });
+    frame();
     const left = h.current.tipPos!;
     expect(left.hSide).toBe("left");
     expect(left.left).toBeCloseTo(SVG.left + logX(23, CURVE_W), 6);
@@ -155,9 +153,7 @@ describe("useCurveHover 悬浮卡避让", () => {
     expect(left.top).toBe(expectedTop(true, 110));
 
     moveSvgTo(h.current, 400, 200);
-    act(() => {
-      clock.flushOne();
-    });
+    frame();
     const right = h.current.tipPos!;
     expect(right.hSide).toBe("right");
     expect(right.left).toBeCloseTo(SVG.left + logX(12000, CURVE_W), 6);
@@ -168,25 +164,19 @@ describe("useCurveHover 悬浮卡避让", () => {
   it("安全区内保持上一侧，离开安全区后按曲线相对位置翻转", () => {
     const h = mountCurve();
     moveSvgTo(h.current, 200, 110);
-    act(() => {
-      clock.flushOne();
-    });
+    frame();
     expect(h.current.tipPos!.above).toBe(true);
 
     // 指针落到曲线点下方 6px，仍在半径 10 的安全区内，基准侧保持上方
     moveSvgTo(h.current, 200, 120);
-    act(() => {
-      clock.flushOne();
-    });
+    frame();
     expect(h.current.tipPos!.above).toBe(true);
     expect(h.current.tipPos!.top).toBe(expectedTop(true, 120));
     expect(h.current.hoverPt!.cvy).toBeCloseTo(120, 6);
 
     // 离开安全区（下方 16px）后翻转到下方
     moveSvgTo(h.current, 200, 130);
-    act(() => {
-      clock.flushOne();
-    });
+    frame();
     expect(h.current.tipPos!.above).toBe(false);
     expect(h.current.tipPos!.top).toBe(expectedTop(false, 130));
     expect(h.current.hoverPt!.cvy).toBeCloseTo(130, 6);
@@ -205,9 +195,7 @@ describe("useCurveHover 退场与清理", () => {
   it("离开后进入退场并保留最后落点，150ms 后清空", () => {
     const h = mountCurve();
     moveSvgTo(h.current, 200, 110);
-    act(() => {
-      clock.flushOne();
-    });
+    frame();
     const shown = h.current.hoverPt!;
     const shownPos = h.current.tipPos!;
     act(() => h.current.onMouseLeave());
@@ -231,15 +219,11 @@ describe("useCurveHover 退场与清理", () => {
   it("退场中再次移入：取消退场定时器，新落点不会被旧定时器清掉", () => {
     const h = mountCurve();
     moveSvgTo(h.current, 200, 110);
-    act(() => {
-      clock.flushOne();
-    });
+    frame();
     act(() => h.current.onMouseLeave());
     expect(h.current.tipLeaving).toBe(true);
     moveSvgTo(h.current, 80, 70);
-    act(() => {
-      clock.flushOne();
-    });
+    frame();
     expect(h.current.tipLeaving).toBe(false);
     expect(h.current.hoverPt!.cvx).toBeCloseTo(80, 6);
     act(() => {
@@ -253,9 +237,7 @@ describe("useCurveHover 退场与清理", () => {
   it("离开时丢弃尚未成帧的移动，不把移出后的旧坐标渲染出来", () => {
     const h = mountCurve();
     moveSvgTo(h.current, 200, 110);
-    act(() => {
-      clock.flushOne();
-    });
+    frame();
     const shown = h.current.hoverPt!;
     moveSvgTo(h.current, 40, 200);
     // 移出前同时挂着待采集帧与跟随动画帧
@@ -275,9 +257,7 @@ describe("useCurveHover 退场与清理", () => {
     const clearSpy = vi.spyOn(window, "clearTimeout");
     const h = mountCurve();
     moveSvgTo(h.current, 200, 110);
-    act(() => {
-      clock.flushOne();
-    });
+    frame();
     // 悬停后跟随动画留有一个未决帧
     expect(clock.pending()).toBe(1);
     act(() => h.current.onMouseLeave());

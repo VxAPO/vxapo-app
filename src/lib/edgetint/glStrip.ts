@@ -68,6 +68,9 @@ export function meanWidthFn(
 
 export const STRIDE = 9; // pos2 + edge + sd + half + alpha + rgb3
 
+/** 顶点写入缓冲：按最大顶点数扩容，复用前缀，避免每条带分配数组。 */
+let stripScratch: Float32Array | null = null;
+
 /** 由环带点集构建条带三角网格（逐段、逐点外扩 3σ+1px）。 */
 export function buildStrip(
   pts: RingPoint[],
@@ -76,9 +79,15 @@ export function buildStrip(
   ox: number,
   oy: number,
 ): { data: Float32Array; segs: Array<{ start: number; count: number }> } {
-  const verts: number[] = [];
   const segs: Array<{ start: number; count: number }> = [];
   const n = pts.length;
+  const need = (2 * n + 2) * STRIDE;
+  if (!stripScratch || stripScratch.length < need) {
+    stripScratch = new Float32Array(Math.max(need, 1024));
+  }
+  const buf = stripScratch;
+  let w = 0;
+  let vertices = 0;
   const emit = (i: number, prevIdx: number, nextIdx: number) => {
     const p = pts[i];
     const prev = pts[prevIdx];
@@ -99,11 +108,30 @@ export function buildStrip(
     const ext = half + 3 * band.sigma * dpr + 1;
     const px = (p.x - ox) * dpr;
     const py = (p.y - oy) * dpr;
-    const rgb = [c.r / 255, c.g / 255, c.b / 255];
+    const rr = c.r / 255;
+    const gg = c.g / 255;
+    const bb = c.b / 255;
     // 左沿 (+1)：符号距离 +ext
-    verts.push(px + nx * ext, py + ny * ext, 1, ext, half, a, rgb[0], rgb[1], rgb[2]);
-    // 右沿 (-1)：符号距离必须是 -ext（曾误写 +ext，整条带 sd 恒正 → 全部 discard）
-    verts.push(px - nx * ext, py - ny * ext, -1, -ext, half, a, rgb[0], rgb[1], rgb[2]);
+    buf[w++] = px + nx * ext;
+    buf[w++] = py + ny * ext;
+    buf[w++] = 1;
+    buf[w++] = ext;
+    buf[w++] = half;
+    buf[w++] = a;
+    buf[w++] = rr;
+    buf[w++] = gg;
+    buf[w++] = bb;
+    // 右沿 (-1)：符号距离 -ext
+    buf[w++] = px - nx * ext;
+    buf[w++] = py - ny * ext;
+    buf[w++] = -1;
+    buf[w++] = -ext;
+    buf[w++] = half;
+    buf[w++] = a;
+    buf[w++] = rr;
+    buf[w++] = gg;
+    buf[w++] = bb;
+    vertices += 2;
   };
   // 闭合环（ringPoints/insetRing 产物首尾同点）：单条带绕环一周，切线用环回
   // 中心差分。圆角矩形直边→圆弧切向连续，brk 处不切断，两段端帽
@@ -118,25 +146,21 @@ export function buildStrip(
       emit(i, i === 0 ? m - 1 : i - 1, i === m - 1 ? 0 : i + 1);
     }
     // 封口：TRIANGLE_STRIP 是线性序列，无法自动环回，故重复第一对顶点，
-    // 让末段（pts[m-1]→pts[0]）被四边形覆盖。曾重复了两对，多出的
-    // (0',1') 四边形与首段 (0,1) 完全重合 → 首段画两遍，预乘 over
-    // 双份 alpha，在左缘→圆弧接缝处形成亮点。
+    // 让末段（pts[m-1]→pts[0]）被四边形覆盖。
     emit(0, m - 1, 1);
-    const count = verts.length / STRIDE;
-    if (count >= 4) segs.push({ start: 0, count });
-    return { data: new Float32Array(verts), segs };
+    if (vertices >= 4) segs.push({ start: 0, count: vertices });
+    return { data: buf.subarray(0, w), segs };
   }
   // 开放折线：按 brk 切段，段内才共享切线；每段独立 TRIANGLE_STRIP，
   // 避免跨段连接出垃圾四边形。
   let segStart = 0;
   const flush = (s: number, e: number) => {
     if (e - s < 1) return;
-    const startVertex = verts.length / STRIDE;
-    const before = verts.length;
+    const startVertex = vertices;
     for (let i = s; i <= e; i++) {
       emit(i, Math.max(s, i - 1), Math.min(e, i + 1));
     }
-    const count = (verts.length - before) / STRIDE;
+    const count = vertices - startVertex;
     if (count >= 3) segs.push({ start: startVertex, count });
   };
   for (let i = 0; i < n; i++) {
@@ -146,7 +170,7 @@ export function buildStrip(
     }
   }
   flush(segStart, n - 1);
-  return { data: new Float32Array(verts), segs };
+  return { data: buf.subarray(0, w), segs };
 }
 
 export function drawBand(
@@ -170,7 +194,7 @@ export function drawBand(
   g.bufferData(g.ARRAY_BUFFER, data, g.DYNAMIC_DRAW);
   const B = STRIDE * 4;
   const attr = (name: string, size: number, offset: number) => {
-    const loc = g.getAttribLocation(glState.prog!, name);
+    const loc = glState.attrs[name] ?? -1;
     if (loc >= 0) {
       g.enableVertexAttribArray(loc);
       g.vertexAttribPointer(loc, size, g.FLOAT, false, B, offset);
