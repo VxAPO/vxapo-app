@@ -95,7 +95,7 @@ export function useCurveHover({
     [],
   );
 
-  /** 采样与重算合并到一帧一次，且不超过 120fps：pointermove 可以比帧更快。 */
+  /** 采样与重算合并到一帧一次，跟随原生 rAF 节拍：pointermove 可以比帧更快。 */
   sampleMoveRef.current = () => {
     const pt = pendingPtRef.current;
     pendingPtRef.current = null;
@@ -156,7 +156,7 @@ export function useCurveHover({
     [],
   );
 
-  // 悬浮窗跟随动画：临界阻尼弹簧，按 120fps 封顶的跟随帧推进
+  // 悬浮窗跟随动画：临界阻尼弹簧，跟随原生 rAF 帧节拍推进
   useLayoutEffect(() => {
     const el = tipRef.current;
     if (!hoverPt || !tipPos) {

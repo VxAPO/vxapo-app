@@ -1,6 +1,6 @@
-// framePacer 测试：合帧、120fps 节流、续帧、取消与自续。
+// framePacer 测试：合帧、原生 rAF 逐帧循环、可选帧率限制、取消。
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { createFramePacer, FOLLOW_MIN_MS } from "./framePacer";
+import { createFramePacer } from "./framePacer";
 
 let rafId = 1;
 let queue = new Map<number, FrameRequestCallback>();
@@ -30,7 +30,7 @@ afterEach(() => {
 });
 
 describe("createFramePacer", () => {
-  it("同一允许帧内的多次 schedule 只执行一次并取最后一次状态", () => {
+  it("同一帧内的多次 schedule 只执行一次并取最后一次状态", () => {
     const seen: number[] = [];
     let value = 0;
     const pacer = createFramePacer(() => seen.push(value));
@@ -45,7 +45,7 @@ describe("createFramePacer", () => {
     expect(pacer.pending).toBe(false);
   });
 
-  it("间隔不足 120fps 的请求续到下一帧，达到最小间隔后执行", () => {
+  it("默认跟随原生 rAF：每次 schedule 在下一帧执行，不额外限频", () => {
     let runs = 0;
     const pacer = createFramePacer(() => {
       runs += 1;
@@ -54,25 +54,31 @@ describe("createFramePacer", () => {
     flushAt(100);
     expect(runs).toBe(1);
     expect(queue.size).toBe(0);
-
     pacer.schedule();
-    flushAt(100 + FOLLOW_MIN_MS / 2);
-    expect(runs).toBe(1);
-    // 未到允许时间：回调保留待执行状态并续排一帧
-    expect(pacer.pending).toBe(true);
-    expect(queue.size).toBe(1);
-
-    flushAt(100 + FOLLOW_MIN_MS);
+    flushAt(102.5);
     expect(runs).toBe(2);
-    expect(pacer.pending).toBe(false);
+    pacer.schedule();
+    flushAt(105);
+    expect(runs).toBe(3);
   });
 
-  it("400Hz 帧节拍下长期放行频率贴近 120fps", () => {
+  it("400Hz 原生节拍下逐帧循环每秒运行 400 次", () => {
     let runs = 0;
     const pacer = createFramePacer(() => {
       runs += 1;
       pacer.schedule();
     });
+    pacer.schedule();
+    for (let i = 0; i < 400; i++) flushAt(i * 2.5);
+    expect(runs).toBe(400);
+  });
+
+  it("可选 maxFps 参数保持长期平均限频（120fps 预算）", () => {
+    let runs = 0;
+    const pacer = createFramePacer(() => {
+      runs += 1;
+      pacer.schedule();
+    }, 120);
     pacer.schedule();
     for (let i = 0; i < 400; i++) flushAt(i * 2.5);
     expect(runs).toBeGreaterThanOrEqual(116);
@@ -92,20 +98,22 @@ describe("createFramePacer", () => {
     expect(runs).toBe(0);
   });
 
-  it("回调内再次 schedule 形成不超过 120fps 的循环", () => {
-    const times: number[] = [];
+  it("回调内再次 schedule 延续到下一帧", () => {
+    let runs = 0;
+    let times: number[] = [];
     const pacer = createFramePacer(() => {
+      runs += 1;
       times.push(performance.now());
-      if (times.length < 3) pacer.schedule();
+      if (runs < 3) pacer.schedule();
     });
     pacer.schedule();
     flushAt(0);
-    expect(times.length).toBe(1);
+    expect(runs).toBe(1);
+    expect(queue.size).toBe(1);
     flushAt(4);
+    expect(runs).toBe(2);
     flushAt(8);
-    flushAt(9);
-    expect(times.length).toBe(2);
-    flushAt(17);
-    expect(times.length).toBe(3);
+    expect(runs).toBe(3);
+    expect(queue.size).toBe(0);
   });
 });

@@ -332,7 +332,7 @@ export function useMarqueeSelection({
     armMarqueeFrame();
   };
 
-  /** 帧合并的框选更新：pointermove 与「框选中滚动」共用同一条路径，提交封顶 120fps */
+  /** 帧合并的框选更新：pointermove 与「框选中滚动」共用同一条路径，跟随原生 rAF 提交 */
   marqueeFrameRef.current = () => {
     const m = pendingMarqueeRef.current;
     if (!m) return;
