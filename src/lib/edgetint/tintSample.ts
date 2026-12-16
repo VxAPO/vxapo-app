@@ -14,8 +14,6 @@ import {
   SAMPLE_R,
   SHADE_OUT_SMOOTH_R,
   SHADE_SMOOTH_R,
-  distToBorder,
-  distToRect,
   insetRing,
   mapRingToReference,
   panelBaseLum,
@@ -23,6 +21,7 @@ import {
   ringBaseRgb,
   ringPoints,
   scaleK,
+  sourceFalloff,
   smoothstep,
 } from "./geometry";
 import type { ColorSource, EdgeSample, Rgb, RingPoint } from "./geometry";
@@ -77,11 +76,9 @@ export function sampleCurveAt(
     const c = pts[i];
     const cr = c.r;
     if (cr.left + cr.width / 2 >= maxCx) break;
-    const d = c.border ? distToBorder(x, y, cr) : distToRect(x, y, cr);
     const p = c.power ?? 1;
     const csr = radius * Math.sqrt(p);
-    if (d >= csr) continue;
-    const w = Math.pow(1 - d / csr, 2) * p;
+    const w = sourceFalloff(x, y, cr, c.border, csr) * p;
     if (w <= 0) continue;
     wSum += w;
     if (w > wMax) wMax = w;

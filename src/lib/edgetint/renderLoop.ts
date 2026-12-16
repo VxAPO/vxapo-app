@@ -1,23 +1,25 @@
 // 边缘染色的渲染循环与生命周期：绘制调度、滚动/尺寸/焦点事件与 start/stop，
 // 状态经 state.ts 的 ST 共享。
-import { isToolbar } from "./primitives";
+import { isToolbar, type LightSet } from "./primitives";
 import { ST } from "./state";
 import { collectCards, refreshCardNodes } from "./targets";
 import { ensureCanvas } from "./canvasPool";
 import { targetVisibility } from "./renderBuffer";
 import { paintLayerPair, tintBound } from "./renderLayers";
 import { applyScrollTranslate, guardTick } from "./renderGuard";
-import { FOLLOW_MIN_MS } from "../framePacer";
+import { createFrameBudget } from "../framePacer";
 
 export { targetVisibility, renderToPanelBuffer } from "./renderBuffer";
 export { paintLayerPair } from "./renderLayers";
+
+const paintBudget = createFrameBudget();
 
 export function paint(): void {
   ST.raf = 0;
   try {
     if (!ST.running || !ST.targets.size) return;
     const now = performance.now();
-    if (ST.lastPaintAt > 0 && now - ST.lastPaintAt < FOLLOW_MIN_MS) {
+    if (!paintBudget.allow(now)) {
       ST.raf = requestAnimationFrame(paint);
       return;
     }
@@ -27,8 +29,10 @@ export function paint(): void {
     ST.paintCache.clear();
     ST.csCache.clear();
     ST.rootColorCache.clear();
-    ST.lastPaintAt = performance.now();
-    const cards = collectCards();
+    ST.lastPaintAt = now;
+    // 光源集合按需采集：全部面板命中复用窗时整帧不调用 collectCards。
+    let cardsCache: LightSet | null = null;
+    const cards = (): LightSet => (cardsCache ??= collectCards());
     const els = [...ST.targets];
     if (ST.paintMode !== "tool") {
       paintLayerPair(

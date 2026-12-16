@@ -27,7 +27,7 @@ export function paintLayerPair(
   sc: HTMLCanvasElement | null,
   sk: CanvasRenderingContext2D | null,
   els: HTMLElement[],
-  cards: LightSet,
+  cards: LightSet | (() => LightSet),
   kind: "base" | "tool",
 ): void {
   if (!c || !k || !sc || !sk) return;

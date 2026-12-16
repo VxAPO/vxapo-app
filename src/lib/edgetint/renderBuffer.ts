@@ -62,7 +62,7 @@ export function targetVisibility(el: HTMLElement): number {
 
 export function renderToPanelBuffer(
   el: HTMLElement,
-  cards: LightSet,
+  cards: LightSet | (() => LightSet),
   kind: "base" | "tool",
 ): PanelBuffer | null {
   const rect = el.getBoundingClientRect();
@@ -210,7 +210,8 @@ export function renderToPanelBuffer(
     (kind === "base" && g.__vxGLBase !== false)
       ? glTintRaster
       : canvas2dRaster);
-  raster.drawPanel(el, buf.k, buf.sk, cards, frameScale);
+  const lightSet = typeof cards === "function" ? cards() : cards;
+  raster.drawPanel(el, buf.k, buf.sk, lightSet, frameScale);
   const drawMs = performance.now() - d0;
   ST.stats.drawLast = drawMs;
   ST.stats.draws += 1;

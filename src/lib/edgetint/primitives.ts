@@ -1,7 +1,7 @@
 // 边缘染色的零状态原语：网格查询、颜色/亮度采样、圆角路径、可见矩形与脏区计算。
 // 本文件不持有任何模块状态，主模块反向 import。
 
-import { MAX_POWER, distToBorder, distToRect, rgbLuminance } from "./geometry";
+import { MAX_POWER, rgbLuminance, sourceFalloff } from "./geometry";
 import type { ColorSource, EdgeSample, Grid, LumSource } from "./geometry";
 
 export type LightSet = {
@@ -63,12 +63,10 @@ export function sampleColorGrid(
     if (innerOnly && !c.inner) return;
     // 黑色/暗色内容不是光源：不参与玻璃染色与高光。
     if (rgbLuminance(c.color) < 60) return;
-    const d = c.border ? distToBorder(x, y, c.r) : distToRect(x, y, c.r);
     const p = c.power ?? 1;
     const sr =
       radius * Math.sqrt(p) * (radiusFor ? radiusFor(c.r) : 1);
-    if (d >= sr) return;
-    const w = Math.pow(1 - d / sr, 2) * p;
+    const w = sourceFalloff(x, y, c.r, c.border, sr) * p;
     if (w <= 0) return;
     wSum += w;
     if (w > wMax) wMax = w;
@@ -94,12 +92,10 @@ export function sampleLumGrid(
   let lum = 0;
   const qr = radius * Math.sqrt(MAX_POWER);
   queryGrid(grid, x, y, qr, (s) => {
-    const d = s.border ? distToBorder(x, y, s.r) : distToRect(x, y, s.r);
     const p = s.power ?? 1;
     const sr =
       radius * Math.sqrt(p) * (radiusFor ? radiusFor(s.r) : 1);
-    if (d >= sr) return;
-    const w = Math.pow(1 - d / sr, 2) * p;
+    const w = sourceFalloff(x, y, s.r, s.border, sr) * p;
     if (w <= 0) return;
     wSum += w;
     lum += s.lum * w;

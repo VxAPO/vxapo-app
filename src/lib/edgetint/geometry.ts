@@ -130,6 +130,32 @@ export function distToBorder(x: number, y: number, r: DOMRect): number {
   return Math.min(x - r.left, r.right - x, y - r.top, r.bottom - y);
 }
 
+/**
+ * 光源衰减权重 `(1 - d / sr)^2`：距离达到 sr 时返回 0。
+ * 先用平方距离排除圆外候选，仅对通过的候选求根。
+ */
+export function sourceFalloff(
+  x: number,
+  y: number,
+  r: DOMRect,
+  border: boolean | undefined,
+  sr: number,
+): number {
+  if (border && x >= r.left && x <= r.right && y >= r.top && y <= r.bottom) {
+    const d = Math.min(x - r.left, r.right - x, y - r.top, r.bottom - y);
+    if (d >= sr) return 0;
+    const t = 1 - d / sr;
+    return t * t;
+  }
+  const dx = Math.max(r.left - x, 0, x - r.right);
+  const dy = Math.max(r.top - y, 0, y - r.bottom);
+  if (dx * dx + dy * dy >= sr * sr) return 0;
+  const d = Math.hypot(dx, dy);
+  if (d >= sr) return 0;
+  const t = 1 - d / sr;
+  return t * t;
+}
+
 export function rgba(c: Rgb, a: number): string {
   return `rgba(${c.r | 0},${c.g | 0},${c.b | 0},${Math.max(0, Math.min(1, a))})`;
 }
@@ -285,12 +311,10 @@ export function sampleColor(
   let g = 0;
   let b = 0;
   for (const c of sources) {
-    const d = c.border ? distToBorder(x, y, c.r) : distToRect(x, y, c.r);
     // 光源半径随强度缩放：徽标 2.4 -> 约 1.55 倍基础半径，框选次之，默认最短
     const p = c.power ?? 1;
     const sr = radius * Math.sqrt(p) * (radiusFor ? radiusFor(c.r) : 1);
-    if (d >= sr) continue;
-    const w = Math.pow(1 - d / sr, 2) * p;
+    const w = sourceFalloff(x, y, c.r, c.border, sr) * p;
     if (w <= 0) continue;
     wSum += w;
     if (w > wMax) wMax = w;

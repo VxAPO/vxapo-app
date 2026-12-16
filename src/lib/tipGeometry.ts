@@ -1,7 +1,7 @@
 // 曲线悬停卡的纯几何：按悬停点、曲线尺寸与响应曲线算落点、避让与上下/左右基准。
 import type { Block } from "./model";
 import { logX, dbY } from "./curve";
-import { bandDbCached } from "./rbj";
+import { bandDb } from "./rbj";
 
 export interface TipGeom {
   wrap: DOMRect;
@@ -63,7 +63,7 @@ export function computeTipPos(
     let db = preampGainDb;
     for (const b of blocks) {
       if (!b.enabled) continue;
-      for (const band of b.bands) db += bandDbCached(cl, band, fs);
+      for (const band of b.bands) db += bandDb(cl, band, fs);
     }
     return Math.max(yBottom, Math.min(yTop, db));
   };

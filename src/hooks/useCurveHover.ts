@@ -11,7 +11,7 @@ import {
 import type { Block } from "../lib/model";
 import { snapPx } from "../lib/snap";
 import { dbY, logX } from "../lib/curve";
-import { bandDbCached } from "../lib/rbj";
+import { bandDb } from "../lib/rbj";
 import { createFramePacer } from "../lib/framePacer";
 import {
   computeTipPos,
@@ -117,7 +117,7 @@ export function useCurveHover({
     let db = o.preampGainDb;
     for (const b of o.blocks) {
       if (!b.enabled) continue;
-      for (const band of b.bands) db += bandDbCached(cl, band, o.fs);
+      for (const band of b.bands) db += bandDb(cl, band, o.fs);
     }
     const clamped = Math.max(o.yBottom, Math.min(o.yTop, db));
     setHoverPt({

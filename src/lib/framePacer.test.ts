@@ -67,6 +67,18 @@ describe("createFramePacer", () => {
     expect(pacer.pending).toBe(false);
   });
 
+  it("400Hz 帧节拍下长期放行频率贴近 120fps", () => {
+    let runs = 0;
+    const pacer = createFramePacer(() => {
+      runs += 1;
+      pacer.schedule();
+    });
+    pacer.schedule();
+    for (let i = 0; i < 400; i++) flushAt(i * 2.5);
+    expect(runs).toBeGreaterThanOrEqual(116);
+    expect(runs).toBeLessThanOrEqual(124);
+  });
+
   it("cancel 清除待执行回调，之后的帧不再执行", () => {
     let runs = 0;
     const pacer = createFramePacer(() => {
@@ -94,8 +106,6 @@ describe("createFramePacer", () => {
     flushAt(9);
     expect(times.length).toBe(2);
     flushAt(17);
-    expect(times.length).toBe(2);
-    flushAt(18);
     expect(times.length).toBe(3);
   });
 });
