@@ -1,11 +1,11 @@
 /* ── 深色模式：标签页 / 设备启用开关 / 卡片 hover 与描边补齐 ── */
-:root[data-theme="dark"] .tab-item .tab-btn:hover {
+:root[data-theme="dark"] .tab-item:hover .tab-btn {
   background: var(--tab-inactive);
   color: var(--text-primary);
 }
 
 :root[data-theme="dark"] .tab-item.active .tab-btn,
-:root[data-theme="dark"] .tab-item.active .tab-btn:hover {
+:root[data-theme="dark"] .tab-item.active:hover .tab-btn {
   background-color: var(--tab-active-bg);
   color: var(--text-primary);
 }

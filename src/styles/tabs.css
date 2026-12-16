@@ -70,7 +70,8 @@
   white-space: nowrap;
 }
 
-.tab-item .tab-btn:hover {
+/* 整项命中：指针落在调音开关/关闭按钮上时标签页本身也要保持 hover 反馈 */
+.tab-item:hover .tab-btn {
   background: var(--frame);
   color: var(--text-secondary);
 }
@@ -81,7 +82,7 @@
   transition: background-color 0.15s ease, color 0.15s ease;
 }
 
-.tab-item.active .tab-btn:hover {
+.tab-item.active:hover .tab-btn {
   background-color: var(--tab-active-bg);
 }
 
