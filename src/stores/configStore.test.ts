@@ -212,6 +212,19 @@ describe("addEffect / toggleEffect / patch*", () => {
     expect(e.channels).toEqual(["R"]);
   });
 
+  it("新增 preamp 默认插到效果器链最前，其他效果器仍追加在末尾", () => {
+    useConfigStore.getState().addEffect("wide");
+    useConfigStore.getState().addEffect("reverb");
+    useConfigStore.getState().addEffect("preamp");
+    useConfigStore.getState().addEffect("compressor");
+    expect(useConfigStore.getState().effects.map((e) => e.id)).toEqual([
+      "preamp:all",
+      "wide:all",
+      "reverb:all",
+      "compressor:all",
+    ]);
+  });
+
   it("toggleEffect 翻转开关，patchEffectParam 写入参数", () => {
     useConfigStore.setState({ effects: [effect()] });
     useConfigStore.getState().toggleEffect("wide:all");
@@ -411,6 +424,37 @@ describe("normalizeChainGain", () => {
     expect(e.params?.gain_db).toBeCloseTo(-6, 1);
     expect(notify).toHaveBeenCalledTimes(1);
     expect(useConfigStore.getState().dirtyRef.current).toBe(true);
+  });
+
+  it("归一化新建 preamp 置链首", () => {
+    useConfigStore.setState({
+      blocks: [block({ id: "a", bands: [band(1000, 6)] })],
+      effects: [
+        { id: "wide:all", type: "wide", enabled: true, params: defaultEffectParams("wide") },
+      ],
+    });
+    useConfigStore.getState().normalizeChainGain(48000, ["L"], false);
+    expect(useConfigStore.getState().effects.map((e) => e.id)).toEqual([
+      "preamp:all",
+      "wide:all",
+    ]);
+    expect(useConfigStore.getState().effects[0].params?.gain_db).toBeCloseTo(-6, 1);
+  });
+
+  it("归一化已有 preamp 原位更新，不改动链路顺序", () => {
+    useConfigStore.setState({
+      blocks: [block({ id: "a", bands: [band(1000, 6)] })],
+      effects: [
+        { id: "wide:all", type: "wide", enabled: true, params: defaultEffectParams("wide") },
+        { id: "preamp:all", type: "preamp", enabled: true, params: { gain_db: -2 } },
+      ],
+    });
+    useConfigStore.getState().normalizeChainGain(48000, ["L"], false);
+    expect(useConfigStore.getState().effects.map((e) => e.id)).toEqual([
+      "wide:all",
+      "preamp:all",
+    ]);
+    expect(useConfigStore.getState().effects[1].params?.gain_db).toBeCloseTo(-6, 1);
   });
 
   it("通道模式：按声道分别写 preamp 并汇总提示", () => {

@@ -150,17 +150,19 @@ export function createConfigEdits(
         const id = `${type}:${channels?.length ? channels.join(",") : "all"}`;
         if (prev.effects.some((e) => e.id === id))
           return { effects: prev.effects };
+        const item = {
+          id,
+          type,
+          enabled: true,
+          params: defaultEffectParams(type),
+          ...(channels ? { channels } : {}),
+        };
+        // preamp 是前置基准增益：默认放在链首，后续效果器串联在它之后。
         return {
-          effects: [
-            ...prev.effects,
-            {
-              id,
-              type,
-              enabled: true,
-              params: defaultEffectParams(type),
-              ...(channels ? { channels } : {}),
-            },
-          ],
+          effects:
+            type === "preamp"
+              ? [item, ...prev.effects]
+              : [...prev.effects, item],
         };
       });
     },
@@ -269,8 +271,8 @@ export function createConfigEdits(
           }));
           return {
             effects: [
-              ...prev.effects.filter((e) => e.type !== "preamp"),
               ...perChannel,
+              ...prev.effects.filter((e) => e.type !== "preamp"),
             ],
           };
         }
@@ -295,13 +297,13 @@ export function createConfigEdits(
         return {
           blocks: merged,
           effects: [
-            ...prev.effects.filter((e) => e.type !== "preamp"),
             {
               id: "preamp:all",
               type: "preamp" as const,
               enabled: firstPreamp.enabled,
               params: { gain_db: gain },
             },
+            ...prev.effects.filter((e) => e.type !== "preamp"),
           ],
         };
       });
@@ -327,6 +329,7 @@ export function createConfigEdits(
       s.markDirty();
       set((prev) => {
         let next = prev.effects;
+        const created: EffectItem[] = [];
         for (const u of updates) {
           const item: EffectItem = {
             id: u.id,
@@ -336,12 +339,11 @@ export function createConfigEdits(
             ...(u.channels ? { channels: u.channels } : {}),
           };
           const idx = next.findIndex((e) => e.id === u.id);
-          next =
-            idx < 0
-              ? [...next, item]
-              : next.map((e, i) => (i === idx ? item : e));
+          if (idx < 0) created.push(item);
+          else next = next.map((e, i) => (i === idx ? item : e));
         }
-        return { effects: next };
+        // 新建的 preamp 默认置链首；已有 preamp 原地更新（尊重用户手动排序）。
+        return { effects: [...created, ...next] };
       });
       if (channelOn) {
         const summary = updates
