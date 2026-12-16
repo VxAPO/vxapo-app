@@ -1,5 +1,6 @@
 // 边缘染色的渲染循环与生命周期：绘制调度、滚动/尺寸/焦点事件与 start/stop，
 // 状态经 state.ts 的 ST 共享。
+import { MAX_SOURCE_R, anyRectWithin } from "./geometry";
 import { isToolbar, type LightSet } from "./primitives";
 import { ST } from "./state";
 import { collectCards, refreshCardNodes } from "./targets";
@@ -13,6 +14,21 @@ export { targetVisibility, renderToPanelBuffer } from "./renderBuffer";
 export { paintLayerPair } from "./renderLayers";
 
 const paintBudget = createFrameBudget();
+
+/**
+ * 选中态变化的卡片是否落在任一采样目标的光源影响范围内。
+ * 卡片描边光源的最大影响半径是 SAMPLE_R * sqrt(MAX_POWER)；超出这个范围
+ * 的面板配色不因该卡选中而改变，可继续复用缓冲。
+ */
+function selectionTouchesPanels(cards: HTMLElement[]): boolean {
+  if (!cards.length || !ST.targets.size) return false;
+  const cardRects = cards.map((c) => c.getBoundingClientRect());
+  const targetRects: DOMRect[] = [];
+  for (const el of ST.targets) {
+    if (el.isConnected) targetRects.push(el.getBoundingClientRect());
+  }
+  return anyRectWithin(cardRects, targetRects, MAX_SOURCE_R + 2);
+}
 
 export function paint(): void {
   ST.raf = 0;
@@ -254,6 +270,8 @@ export function start(): void {
       !!target.closest(".fx-curve, .fx-dev, .fx-toolbar");
     let structureChanged = false;
     let selectionChanged = false;
+    let selectionForce = false;
+    const toggledCards: HTMLElement[] = [];
     for (const m of records) {
       if (m.type === "childList") {
         // 玻璃卡与工具栏内部的子节点增减（十字线、提示文本、按钮）不改变目标集合；
@@ -278,7 +296,13 @@ export function start(): void {
         structureChanged = true;
       } else if (m.attributeName === "class") {
         if (target.classList.contains("view-stage")) structureChanged = true;
-        else if (target.hasAttribute("data-dnd-id")) selectionChanged = true;
+        else if (target.hasAttribute("data-dnd-id")) {
+          selectionChanged = true;
+          const wasSel = /(?:^|\s)is-selected(?:\s|$)/.test(m.oldValue ?? "");
+          const isSel = target.classList.contains("is-selected");
+          if (wasSel === isSel) selectionForce = true;
+          else toggledCards.push(target);
+        }
       }
     }
     if (structureChanged) {
@@ -290,9 +314,11 @@ export function start(): void {
       schedule("full");
     }
     if (selectionChanged) {
-      // 真移动（框选对象改变 = 光源集合变化）：选中代数 +1 让面板跳过复用窗，
-      // 首个跟随帧重采样；工具栏逐帧驱动，尾部保留一次扫描兜底。
-      ST.selectionGen += 1;
+      // 选中态变化只在受影响面板附近计入选中代数：远处面板继续走复用窗。
+      // 其他 class 变化（启用态等）维持全量代数 +1。
+      if (selectionForce || selectionTouchesPanels(toggledCards)) {
+        ST.selectionGen += 1;
+      }
       driveFor(320, "tool");
       schedule("full");
       window.clearTimeout(ST.selectionTimer);
@@ -303,6 +329,7 @@ export function start(): void {
     childList: true,
     subtree: true,
     attributes: true,
+    attributeOldValue: true,
     attributeFilter: ["class", "data-dnd-id", "data-dnd-group"],
   });
   syncStyleWatch();

@@ -14,19 +14,19 @@ import {
   SAMPLE_R,
   SHADE_OUT_SMOOTH_R,
   SHADE_SMOOTH_R,
-  insetRing,
-  mapRingToReference,
+  insetRingInto,
+  mapRingToReferenceInto,
   panelBaseLum,
   panelRectsForTool,
   ringBaseRgb,
-  ringPoints,
+  ringPointsInto,
   scaleK,
   sourceFalloff,
   smoothstep,
 } from "./geometry";
 import type { ColorSource, EdgeSample, Rgb, RingPoint } from "./geometry";
-import { isToolbar, sampleColorGrid, sampleLumGrid } from "./primitives";
-import type { InnerState, LightSet } from "./primitives";
+import { isToolbar, sampleColorInto, sampleInnerInto } from "./primitives";
+import type { ColorOut, InnerOut, InnerState, LightSet } from "./primitives";
 import { ST, csOf, paintEntryOf, rootColorCached } from "./state";
 import { stateForInner, stateForRing } from "./tintSources";
 
@@ -42,19 +42,41 @@ function scratchF64(prev: Float64Array | null, n: number): Float64Array {
   return prev && prev.length >= n ? prev : new Float64Array(n);
 }
 
+// 点集、曲线光源筛选与索引映射复用缓冲：同帧顺序采样，复用前一次内容。
+const ringPtsScratch: RingPoint[] = [];
+const mainPtsScratch: RingPoint[] = [];
+const nearCurveScratch: ColorSource[] = [];
+const mapMainScratch: number[] = [];
+const curveOut: ColorOut = { has: false, r: 0, g: 0, b: 0, s: 0 };
+const cardOut: ColorOut = { has: false, r: 0, g: 0, b: 0, s: 0 };
+const innerOut: InnerOut = {
+  hasColor: false,
+  r: 0,
+  g: 0,
+  b: 0,
+  s: 0,
+  hasLum: false,
+  lum: 0,
+  prox: 0,
+};
+
 /**
  * 曲线点采样：路径按频率从左到右绘制，点中心 x 单调不减；
  * 二分定位 [x - sr - 半宽, x + sr + 半宽] 窗口，跳过必然 w=0 的点。
- * 权重公式与累加顺序与逐点扫描一致。
+ * 权重公式与累加顺序与逐点扫描一致，结果写入复用槽位 out。
  */
-export function sampleCurveAt(
+export function sampleCurveAtInto(
   x: number,
   y: number,
   pts: ColorSource[],
   radius: number,
-): EdgeSample {
+  out: ColorOut,
+): boolean {
   const n = pts.length;
-  if (!n) return null;
+  if (!n) {
+    out.has = false;
+    return false;
+  }
   const sr = radius * Math.sqrt(CURVE_POINT_POWER);
   const minCx = x - sr - CURVE_POINT_HALF;
   const maxCx = x + sr + CURVE_POINT_HALF;
@@ -86,11 +108,28 @@ export function sampleCurveAt(
     g += c.color.g * w;
     b += c.color.b * w;
   }
-  if (wSum <= 0) return null;
-  return {
-    c: { r: r / wSum, g: g / wSum, b: b / wSum },
-    s: Math.min(2.4, wMax),
-  };
+  if (wSum <= 0) {
+    out.has = false;
+    return false;
+  }
+  out.has = true;
+  out.r = r / wSum;
+  out.g = g / wSum;
+  out.b = b / wSum;
+  out.s = Math.min(2.4, wMax);
+  return true;
+}
+
+/** 返回新结果对象的曲线采样入口。 */
+export function sampleCurveAt(
+  x: number,
+  y: number,
+  pts: ColorSource[],
+  radius: number,
+): EdgeSample {
+  const out: ColorOut = { has: false, r: 0, g: 0, b: 0, s: 0 };
+  if (!sampleCurveAtInto(x, y, pts, radius, out)) return null;
+  return { c: { r: out.r, g: out.g, b: out.b }, s: out.s };
 }
 
 /** 采样产物：语义层（淡入状态已推进）与栅格层之间的唯一契约。 */
@@ -134,25 +173,35 @@ export function samplePanel(
   const rc = corner + o;
 
   const R = MAX_SOURCE_R;
-  const nearCurve = cards.curve.filter(
-    (c) =>
+  const nearCurve = nearCurveScratch;
+  nearCurve.length = 0;
+  for (const c of cards.curve) {
+    if (
       c.r.right >= x0 - R &&
       c.r.left <= x1 + R &&
       c.r.bottom >= y0 - R &&
-      c.r.top <= y1 + R,
-  );
+      c.r.top <= y1 + R
+    ) {
+      nearCurve.push(c);
+    }
+  }
   const tool = isToolbar(el);
   const panels = tool ? panelRectsForTool() : null;
-  const toolOverPanel =
-    !!panels &&
-    panels.length > 0 &&
-    panels.some(
-      (p) =>
+  let toolOverPanel = false;
+  if (panels) {
+    for (let i = 0; i < panels.length; i++) {
+      const p = panels[i];
+      if (
         rect.left < p.right &&
         rect.right > p.left &&
         rect.top < p.bottom &&
-        rect.bottom > p.top,
-    );
+        rect.bottom > p.top
+      ) {
+        toolOverPanel = true;
+        break;
+      }
+    }
+  }
   // 工具栏自带淡入/淡出动画，Canvas 环带直接跟随其透明度，避免退场比工具栏慢
   const toolFade = tool
     ? Math.max(0, Math.min(1, parseFloat(cs.opacity) || 0))
@@ -177,9 +226,9 @@ export function samplePanel(
   if (pe.baseLum === undefined) pe.baseLum = panelBaseLum(el);
   const panelBase = pe.baseLum;
 
-  const pts = ringPoints(x0, y0, x1, y1, rc);
+  const pts = ringPointsInto(ringPtsScratch, x0, y0, x1, y1, rc);
   if (pts.length < 2) return null;
-  const mainPts = insetRing(rect, corner, MENISCUS_INSET);
+  const mainPts = insetRingInto(mainPtsScratch, rect, corner, MENISCUS_INSET);
   // 本次采样的最大插值残差：> 阈值说明过渡还没收敛，写入 ST.fading 供
   // renderToPanelBuffer 豁免复用（复用会冻结这只时钟，过渡变跳变）。
   let maxDelta = 0;
@@ -203,61 +252,74 @@ export function samplePanel(
   for (let i = 0; i < pts.length; i++) {
     const x = pts[i].x;
     const y = pts[i].y;
-    const overPanel = panels?.some(
-      (p) =>
-        x >= p.left - 4 &&
-        x <= p.right + 4 &&
-        y >= p.top - 4 &&
-        y <= p.bottom + 4,
-    );
-    const curveSample = sampleCurveAt(x, y, nearCurve, SAMPLE_R);
+    let overPanel = false;
+    if (panels) {
+      for (let pi = 0; pi < panels.length; pi++) {
+        const p = panels[pi];
+        if (
+          x >= p.left - 4 &&
+          x <= p.right + 4 &&
+          y >= p.top - 4 &&
+          y <= p.bottom + 4
+        ) {
+          overPanel = true;
+          break;
+        }
+      }
+    }
+    const curveHas = sampleCurveAtInto(x, y, nearCurve, SAMPLE_R, curveOut);
     // 工具栏叠在曲线/设备卡上时，底下的整卡描边/底色已被玻璃模糊，
     // 视觉上仍清晰的只有开关/圆点/chip，因此只采 inner 光源。
-    const rawCardSample = sampleColorGrid(
+    const cardHas = sampleColorInto(
       x,
       y,
-      cards.colorGrid,
+      cards.grid,
       SAMPLE_R,
       overPanel,
+      undefined,
+      cardOut,
     );
-    // 叠卡时开关/圆点/曲线虽然可见，但隔着玻璃已衰减：强度倍率压低
-    const cardSample =
-      rawCardSample && overPanel
-        ? { ...rawCardSample, s: rawCardSample.s * COVERED_DIM }
-        : rawCardSample;
-    const curveLit =
-      overPanel && curveSample
-        ? { ...curveSample, s: curveSample.s * CURVE_RING_DIM }
-        : curveSample;
+    const curveS =
+      curveHas && overPanel ? curveOut.s * CURVE_RING_DIM : curveOut.s;
+    const cardS = cardHas && overPanel ? cardOut.s * COVERED_DIM : cardOut.s;
     // 多光混色：强度取最强者（不叠加，防选多爆亮），颜色按强度加权
     // 混合。赢家通吃会在曲线与背景光强度相近处产生色彩突变。
-    let sample: { c: Rgb; s: number } | null;
-    if (overPanel && curveLit && cardSample) {
-      const sa = curveLit.s;
-      const sb = cardSample.s;
-      sample = {
-        s: Math.max(sa, sb),
-        c: {
-          r: (curveLit.c.r * sa + cardSample.c.r * sb) / (sa + sb),
-          g: (curveLit.c.g * sa + cardSample.c.g * sb) / (sa + sb),
-          b: (curveLit.c.b * sa + cardSample.c.b * sb) / (sa + sb),
-        },
-      };
-    } else {
-      sample = overPanel && curveLit ? curveLit : cardSample;
+    let hasSample = false;
+    let sampleS = 0;
+    let sampleR = 0;
+    let sampleG = 0;
+    let sampleB = 0;
+    if (overPanel && curveHas && cardHas) {
+      hasSample = true;
+      sampleS = Math.max(curveS, cardS);
+      const inv = curveS + cardS;
+      sampleR = (curveOut.r * curveS + cardOut.r * cardS) / inv;
+      sampleG = (curveOut.g * curveS + cardOut.g * cardS) / inv;
+      sampleB = (curveOut.b * curveS + cardOut.b * cardS) / inv;
+    } else if (overPanel && curveHas) {
+      hasSample = true;
+      sampleS = curveS;
+      sampleR = curveOut.r;
+      sampleG = curveOut.g;
+      sampleB = curveOut.b;
+    } else if (cardHas) {
+      hasSample = true;
+      sampleS = cardS;
+      sampleR = cardOut.r;
+      sampleG = cardOut.g;
+      sampleB = cardOut.b;
     }
-    const targetA = sample ? sample.s : 0;
+    const targetA = hasSample ? sampleS : 0;
     const aDelta = targetA - st.a[i];
     st.a[i] += aDelta * fadeK;
     if (Math.abs(aDelta) > 0.004) ST.fadePending = true;
     if (Math.abs(aDelta) > maxDelta) maxDelta = Math.abs(aDelta);
-    const c = sample ? sample.c : null;
-    if (c) {
+    if (hasSample) {
       const fresh = st.a[i] < 0.01 && targetA > 0;
       const k = fresh ? 1 : colorK;
-      st.r[i] += (c.r - st.r[i]) * k;
-      st.g[i] += (c.g - st.g[i]) * k;
-      st.b[i] += (c.b - st.b[i]) * k;
+      st.r[i] += (sampleR - st.r[i]) * k;
+      st.g[i] += (sampleG - st.g[i]) * k;
+      st.b[i] += (sampleB - st.b[i]) * k;
     }
   }
   // 描边亮度沿路径平滑：高强小半径（开关塔）与低强宽半径（边框基底）
@@ -285,7 +347,8 @@ export function samplePanel(
       for (let i = 0; i < n; i++) {
         let sum = st.a[i];
         let wsum = 1;
-        for (const dir of [-1, 1]) {
+        for (let di = 0; di < 2; di++) {
+          const dir = di === 0 ? -1 : 1;
           for (let step = 1; step < n; step++) {
             const j = (i + dir * step + n) % n;
             if (j === i) break;
@@ -305,7 +368,7 @@ export function samplePanel(
   // 内光直接在内圈路径上逐点采样，省去外圈的序号映射，
   // 圆角处的采样点与绘制点一一对应。
   // 外圈→内圈序号映射：描边染色联动内泛光用（同暗部的映射方式）
-  const mapMain = mapRingToReference(mainPts, pts);
+  const mapMain = mapRingToReferenceInto(mapMainScratch, mainPts, pts);
   // 曲线内圈采样半径按面板尺度放大：内圈采样点都贴着边，而曲线是从
   // 面板中间穿过的线光源，固定 16px 半径够不到（工具栏悬浮在曲线卡上时
   // 内泛光看不到曲线）。取面板短边的 0.8，
@@ -317,51 +380,55 @@ export function samplePanel(
   );
   for (let j = 0; j < mainPts.length; j++) {
     const glowP = mainPts[j];
-    const lumSample = sampleLumGrid(
+    sampleInnerInto(
       glowP.x,
       glowP.y,
-      cards.lumGrid,
+      cards.grid,
       INNER_SAMPLE_R,
       outsideFade,
+      innerOut,
     );
-    const lum = lumSample?.lum ?? panelBase;
-    const prox = lumSample?.prox ?? 0;
+    const lum = innerOut.hasLum ? innerOut.lum : panelBase;
+    const prox = innerOut.hasLum ? innerOut.prox : 0;
     // 只有比玻璃更亮的部分才算“光”，暗色滑块/描边不参与。
     const contrast = Math.max(0, lum - panelBase) / 255;
-    const innerTint = sampleColorGrid(
-      glowP.x,
-      glowP.y,
-      cards.colorGrid,
-      INNER_SAMPLE_R,
-      true,
-      outsideFade,
-    );
     // 曲线光源：工具栏玻璃盖在曲线卡上时，曲线本身作为 inner 光源参与
     // 内泛光（与环带同规则：仅玻璃覆盖时参与，按玻璃厚度衰减）。
     // 必须短路：无条件采样会让每个内圈点遍历整条曲线点集，视图切换
     // 全量重画时每帧都吃 O(内圈点×曲线点)，这是视图切换掉帧的元凶。
-    const curveSample = toolOverPanel
-      ? sampleCurveAt(glowP.x, glowP.y, nearCurve, curveR)
-      : null;
-    const curveLit = curveSample;
+    const curveHas = toolOverPanel
+      ? sampleCurveAtInto(glowP.x, glowP.y, nearCurve, curveR, curveOut)
+      : false;
     // 多光混色：同环带，强度取 max，颜色按强度加权
-    let tint: { c: Rgb; s: number } | null;
-    if (innerTint && curveLit) {
-      const sa = curveLit.s;
-      const sb = innerTint.s;
-      tint = {
-        s: Math.max(sa, sb),
-        c: {
-          r: (curveLit.c.r * sa + innerTint.c.r * sb) / (sa + sb),
-          g: (curveLit.c.g * sa + innerTint.c.g * sb) / (sa + sb),
-          b: (curveLit.c.b * sa + innerTint.c.b * sb) / (sa + sb),
-        },
-      };
-    } else {
-      tint = innerTint ?? curveLit;
+    let tintHas = false;
+    let tintS = 0;
+    let tintR = 0;
+    let tintG = 0;
+    let tintB = 0;
+    if (innerOut.hasColor && curveHas) {
+      const sa = curveOut.s;
+      const sb = innerOut.s;
+      const inv = sa + sb;
+      tintHas = true;
+      tintS = Math.max(sa, sb);
+      tintR = (curveOut.r * sa + innerOut.r * sb) / inv;
+      tintG = (curveOut.g * sa + innerOut.g * sb) / inv;
+      tintB = (curveOut.b * sa + innerOut.b * sb) / inv;
+    } else if (innerOut.hasColor) {
+      tintHas = true;
+      tintS = innerOut.s;
+      tintR = innerOut.r;
+      tintG = innerOut.g;
+      tintB = innerOut.b;
+    } else if (curveHas) {
+      tintHas = true;
+      tintS = curveOut.s;
+      tintR = curveOut.r;
+      tintG = curveOut.g;
+      tintB = curveOut.b;
     }
     const innerFade = toolOverPanel ? COVERED_INNER_DIM : 1;
-    const colorEnergy = tint ? Math.min(1, (tint.s * innerFade) / 1.1) : 0;
+    const colorEnergy = tintHas ? Math.min(1, (tintS * innerFade) / 1.1) : 0;
     const lumEnergy =
       Math.min(1, contrast * 1.6) * Math.pow(prox, 0.8) * innerFade;
     // 描边被染色即出内泛光：外圈 st.a 映射为内光目标的附加项，
@@ -373,16 +440,16 @@ export function samplePanel(
       colorEnergy + lumEnergy * 0.55 + ringA * RING_GLOW_K,
     );
     rawGl[j] = targetGl;
-    if (tint) {
+    if (tintHas) {
       const kg =
         ist.gl[j] < 0.01 && targetGl > 0
           ? 1
           : movingTool
             ? COLOR_K
             : scaleK(COLOR_K, scale);
-      ist.ir[j] += (tint.c.r - ist.ir[j]) * kg;
-      ist.ig[j] += (tint.c.g - ist.ig[j]) * kg;
-      ist.ib[j] += (tint.c.b - ist.ib[j]) * kg;
+      ist.ir[j] += (tintR - ist.ir[j]) * kg;
+      ist.ig[j] += (tintG - ist.ig[j]) * kg;
+      ist.ib[j] += (tintB - ist.ib[j]) * kg;
     } else if (ringA > 0.02) {
       // 内圈无染色源但描边有色：内光沿用描边色
       const kg =
@@ -424,7 +491,8 @@ export function samplePanel(
   for (let i = 0; i < rawN; i++) {
     let sum = rawGl[i];
     let wsum = 1;
-    for (const dir of [-1, 1]) {
+    for (let di = 0; di < 2; di++) {
+      const dir = di === 0 ? -1 : 1;
       for (let step = 1; step < rawN; step++) {
         const j = (i + dir * step + rawN) % rawN;
         if (j === i) break;
@@ -454,7 +522,8 @@ export function samplePanel(
   for (let i = 0; i < rawN; i++) {
     let sum = rawSh[i];
     let wsum = 1;
-    for (const dir of [-1, 1]) {
+    for (let di = 0; di < 2; di++) {
+      const dir = di === 0 ? -1 : 1;
       for (let step = 1; step < rawN; step++) {
         const j = (i + dir * step + rawN) % rawN;
         if (j === i) break;
@@ -474,10 +543,19 @@ export function samplePanel(
   // 让底层默认高光样式的暗部自己透出来；shade 只是控制这个“留空”的平滑形状。
   // 暗部为独立乘式层叠暗，内光不受 shade 停光
   const litAt = (i: number): number => ist.gl[i];
-  const tintAt = (i: number): Rgb =>
-    litAt(i) > 0.02
-      ? { r: ist.ir[i], g: ist.ig[i], b: ist.ib[i] }
-      : { r: 255, g: 255, b: 255 };
+  const tintOut: Rgb = { r: 255, g: 255, b: 255 };
+  const tintAt = (i: number): Rgb => {
+    if (ist.gl[i] > 0.02) {
+      tintOut.r = ist.ir[i];
+      tintOut.g = ist.ig[i];
+      tintOut.b = ist.ib[i];
+    } else {
+      tintOut.r = 255;
+      tintOut.g = 255;
+      tintOut.b = 255;
+    }
+    return tintOut;
+  };
 
   // 外圈染色高光（根级取色每帧缓存一次，省去逐面板读根 computed style）
   const baseRgb = rootColorCached("ringBase", ringBaseRgb);

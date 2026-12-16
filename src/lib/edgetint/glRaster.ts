@@ -3,9 +3,9 @@ import { rootColorCached } from "./state";
 import {
   edgeShadeAlpha,
   edgeShadeRgb,
-  insetRing,
+  insetRingInto,
   LINE_ALPHA,
-  mapRingToReference,
+  mapRingToReferenceInto,
   MENISCUS_ALPHA,
   MENISCUS_BLUR,
   MENISCUS_HALO_ALPHA,
@@ -14,10 +14,15 @@ import {
   MENISCUS_WIDTH,
   PANEL_PAD,
 } from "./geometry";
+import type { Rgb, RingPoint } from "./geometry";
 import { samplePanel, rasterPanel2d } from "./tint";
 import type { TintRaster } from "./raster";
 import { ensureGl, glState } from "./glContext";
 import { drawBand, meanWidthFn, type Band } from "./glStrip";
+
+const glDarkPtsScratch: RingPoint[] = [];
+const glMapDarkScratch: number[] = [];
+const ringColorOut: Rgb = { r: 0, g: 0, b: 0 };
 
 export const glTintRaster: TintRaster = {
   id: "webgl",
@@ -68,8 +73,14 @@ export const glTintRaster: TintRaster = {
     };
     const darkRgb = rootColorCached("edgeShade", edgeShadeRgb);
     const darkAlpha = edgeShadeAlpha() * glowAlpha;
-    const darkPts = insetRing(rect, corner, 1.4);
-    const mapDark = mapRingToReference(darkPts, mainPts);
+    const darkPts = insetRingInto(glDarkPtsScratch, rect, corner, 1.4);
+    const mapDark = mapRingToReferenceInto(glMapDarkScratch, darkPts, mainPts);
+    const ringColorAt = (i: number): Rgb => {
+      ringColorOut.r = st.r[i];
+      ringColorOut.g = st.g[i];
+      ringColorOut.b = st.b[i];
+      return ringColorOut;
+    };
 
     // ── glow 层条带（与 canvas2d 栅格段逐项同参）──
     g.bindFramebuffer(g.FRAMEBUFFER, null);
@@ -78,7 +89,7 @@ export const glTintRaster: TintRaster = {
         pts,
         widthAt: () => 1,
         alphaAt: (i) => st.a[i] * LINE_ALPHA * toolFade,
-        colorAt: (i) => ({ r: st.r[i], g: st.g[i], b: st.b[i] }),
+        colorAt: ringColorAt,
         sigma: 0.3,
         clip: false,
       },
@@ -86,7 +97,7 @@ export const glTintRaster: TintRaster = {
         pts,
         widthAt: () => 2.6,
         alphaAt: (i) => Math.pow(st.a[i] / 2.4, 2) * 0.26 * toolFade,
-        colorAt: (i) => ({ r: st.r[i], g: st.g[i], b: st.b[i] }),
+        colorAt: ringColorAt,
         sigma: 0.3,
         clip: false,
       },
@@ -94,7 +105,7 @@ export const glTintRaster: TintRaster = {
         pts,
         widthAt: () => 3,
         alphaAt: (i) => st.a[i] * LINE_ALPHA * 0.3 * glowAlpha * toolFade,
-        colorAt: (i) => ({ r: st.r[i], g: st.g[i], b: st.b[i] }),
+        colorAt: ringColorAt,
         // canvas2d 参考是 strokeGlowBand(..., 3, 2, ...) → blur(2) → σ=2/2=1。
         // 曾误写 MENISCUS_BLUR/2=0.6：尾巴短够不到描边根部，泛光起点与
         // 描边之间留 1px 暗接缝，直边观感也偏细偏硬。

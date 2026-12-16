@@ -9,17 +9,21 @@ import {
   MENISCUS_WIDTH,
   edgeShadeAlpha,
   edgeShadeRgb,
-  insetRing,
+  insetRingInto,
   isDark,
-  mapRingToReference,
+  mapRingToReferenceInto,
   strokeUniformBand,
 } from "./geometry";
+import type { RingPoint } from "./geometry";
 import { roundedRectPath } from "./primitives";
 import type { LightSet } from "./primitives";
 import { rootColorCached } from "./state";
 import { samplePanel } from "./tintSample";
 import type { PanelSample } from "./tintSample";
 import { strokeGlowBand, strokeHighQualityBand } from "./tintStrokes";
+
+const darkPtsScratch: RingPoint[] = [];
+const mapDarkScratch: number[] = [];
 
 /** canvas2d 栅格阶段（原 drawPanel 栅格段逐字搬移；变量从采样产物解构）。 */
 export function rasterPanel2d(
@@ -110,9 +114,9 @@ export function rasterPanel2d(
   // 在抗锯齿下出现脏边的颗粒感。
   const darkRgb = rootColorCached("edgeShade", edgeShadeRgb);
   const darkAlpha = edgeShadeAlpha() * glowAlpha;
-  const darkPts = insetRing(rect, corner, 1.4);
+  const darkPts = insetRingInto(darkPtsScratch, rect, corner, 1.4);
   if (darkAlpha > 0.002 && darkPts.length >= 2) {
-    const mapDark = mapRingToReference(darkPts, mainPts);
+    const mapDark = mapRingToReferenceInto(mapDarkScratch, darkPts, mainPts);
     shadeCtx2.save();
     roundedRectPath(
       shadeCtx2,

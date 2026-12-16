@@ -1,7 +1,7 @@
 // 曲线悬停卡的纯几何：按悬停点、曲线尺寸与响应曲线算落点、避让与上下/左右基准。
 import type { Block } from "./model";
 import { logX, dbY } from "./curve";
-import { bandDb } from "./rbj";
+import { sumBandsDbPair } from "./rbj";
 
 export interface TipGeom {
   wrap: DOMRect;
@@ -28,6 +28,9 @@ export interface TipPos {
 
 /** 安全区半径：以曲线落点为圆心的圆，光标在圆内不切换基准侧 */
 const SAFE_RADIUS = 10;
+
+/** 两端频率总响应输出槽位：复用对象，避免每次悬停计算分配结果。 */
+const slopeDbOut = { a: 0, b: 0 };
 
 /**
  * 计算悬浮卡位置。屏幕斜率按悬浮窗宽度对应的曲线段计算平均斜率，
@@ -58,20 +61,21 @@ export function computeTipPos(
     const t = ((x - sx) / scaleX - 40) / (curveW - 80);
     return 20 * Math.pow(10, t * 3);
   };
-  const dbAt = (f: number) => {
-    const cl = Math.max(20, Math.min(20000, f));
-    let db = preampGainDb;
-    for (const b of blocks) {
-      if (!b.enabled) continue;
-      for (const band of b.bands) db += bandDb(cl, band, fs);
-    }
-    return Math.max(yBottom, Math.min(yTop, db));
-  };
   const segW = tipW;
   const xA = Math.max(plotLeft, cx - segW / 2);
   const xB = Math.min(plotRight, cx + segW / 2);
-  const yA = sy + dbY(dbAt(fAtX(xA)), yTop, yBottom) * scaleY;
-  const yB = sy + dbY(dbAt(fAtX(xB)), yTop, yBottom) * scaleY;
+  // xA/xB 两端共用一次 band 系数准备，并各自复用一份频率三角。
+  const clA = Math.max(20, Math.min(20000, fAtX(xA)));
+  const clB = Math.max(20, Math.min(20000, fAtX(xB)));
+  sumBandsDbPair(clA, clB, blocks, fs, preampGainDb, slopeDbOut);
+  const yA =
+    sy +
+    dbY(Math.max(yBottom, Math.min(yTop, slopeDbOut.a)), yTop, yBottom) *
+      scaleY;
+  const yB =
+    sy +
+    dbY(Math.max(yBottom, Math.min(yTop, slopeDbOut.b)), yTop, yBottom) *
+      scaleY;
   const slope = xB > xA ? (yB - yA) / (xB - xA) : 0;
   const my = sy + hoverPt.y * scaleY;
   const R = SAFE_RADIUS;

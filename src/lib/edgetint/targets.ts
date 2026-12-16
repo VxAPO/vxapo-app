@@ -7,7 +7,7 @@ import {
   rgbLuminance,
   surfaceLumOf,
 } from "./geometry";
-import type { ColorSource, LumSource } from "./geometry";
+import type { LightSource } from "./geometry";
 import type { CardNode, LightSet } from "./primitives";
 import { ST } from "./state";
 import { ensureCanvas } from "./canvasPool";
@@ -32,8 +32,7 @@ export function refreshCardNodes(): CardNode[] {
 }
 
 export function collectCards(): LightSet {
-  const colors: ColorSource[] = [];
-  const lums: LumSource[] = [];
+  const sources: LightSource[] = [];
   const curve = curvePointSources();
   const vw = window.innerWidth;
   const vh = window.innerHeight;
@@ -45,13 +44,13 @@ export function collectCards(): LightSet {
     if (r.bottom < -MAX_SOURCE_R || r.top > vh + MAX_SOURCE_R) return;
     const surfaceLum = surfaceLumOf(el);
     if (surfaceLum != null) {
-      lums.push({ r, lum: surfaceLum, power: 0.7, inner: true });
+      sources.push({ r, lum: surfaceLum, power: 0.7, inner: true });
     }
     const color = cardColor(el);
     if (!color) return;
     const selected = el.classList.contains("is-selected");
     if (el.classList.contains("enabled") || selected) {
-      colors.push({
+      sources.push({
         r,
         color,
         border: true,
@@ -68,16 +67,19 @@ export function collectCards(): LightSet {
         : sub.classList.contains("effect-dot")
           ? 1.4
           : 1.2;
-      colors.push({ r: sr, color, power, inner: true });
-      lums.push({ r: sr, lum: rgbLuminance(color), power, inner: true });
+      sources.push({
+        r: sr,
+        color,
+        lum: rgbLuminance(color),
+        power,
+        inner: true,
+      });
     });
   });
   return {
-    colors,
-    lums,
+    sources,
+    grid: buildGrid(sources),
     curve,
-    colorGrid: buildGrid(colors),
-    lumGrid: buildGrid(lums),
   };
 }
 

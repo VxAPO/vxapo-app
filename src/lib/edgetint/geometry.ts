@@ -13,9 +13,12 @@ export type ColorSource = {
   power?: number;
 };
 
-export type LumSource = {
+export type LightSource = {
   r: DOMRect;
-  lum: number;
+  /** 颜色光源（卡片描边、强调块、开关圆点）；网格里表面亮度项没有该字段 */
+  color?: Rgb;
+  /** 亮度光源（卡片表面、强调块），可与 color 同时存在 */
+  lum?: number;
   /** 只在玻璃内部、会被面板模糊的内容；外圈高光/徽标不是内光光源 */
   inner?: boolean;
   /** 边框光源：点到整卡边框内侧距离；普通表面按点到矩形距离 */
@@ -124,6 +127,38 @@ export function distToRect(x: number, y: number, r: DOMRect): number {
 }
 
 /** 卡片描边：点在卡内时只算到最近描边的距离，卡中心空白不等于 0。 */
+/**
+ * 矩形与矩形在 pad 范围内是否相交：用于判断一个光源集合变化
+ * 是否可能影响某个采样目标。
+ */
+export function rectsWithin(
+  a: { left: number; right: number; top: number; bottom: number },
+  b: { left: number; right: number; top: number; bottom: number },
+  pad: number,
+): boolean {
+  return (
+    a.left <= b.right + pad &&
+    a.right >= b.left - pad &&
+    a.top <= b.bottom + pad &&
+    a.bottom >= b.top - pad
+  );
+}
+
+/** 任意一对矩形是否在 pad 范围内相交：用于按光源影响半径筛选需重采样的目标。 */
+export function anyRectWithin(
+  sources: readonly { left: number; right: number; top: number; bottom: number }[],
+  targets: readonly { left: number; right: number; top: number; bottom: number }[],
+  pad: number,
+): boolean {
+  for (let i = 0; i < sources.length; i++) {
+    const s = sources[i];
+    for (let j = 0; j < targets.length; j++) {
+      if (rectsWithin(s, targets[j], pad)) return true;
+    }
+  }
+  return false;
+}
+
 export function distToBorder(x: number, y: number, r: DOMRect): number {
   const inside = x >= r.left && x <= r.right && y >= r.top && y <= r.bottom;
   if (!inside) return distToRect(x, y, r);
@@ -169,7 +204,8 @@ export type Grid<T> = {
   cell: number;
   buckets: Map<number, number[]>;
   list: T[];
-  marks: Uint8Array;
+  /** 每次查询递增的代号；32 位避免长时间运行后与旧标记撞号 */
+  marks: Uint32Array;
   gen: number;
 };
 
@@ -197,7 +233,7 @@ export function buildGrid<T extends { r: DOMRect }>(
     cell,
     buckets,
     list,
-    marks: new Uint8Array(list.length),
+    marks: new Uint32Array(list.length),
     gen: 0,
   };
 }
@@ -332,15 +368,33 @@ export function sampleColor(
 
 export type RingPoint = { x: number; y: number; brk?: boolean };
 
-/** 沿圆角矩形路径生成连续采样点，并用 brk 标记每条直边/圆角起点。 */
-export function ringPoints(
+/** 复用点对象池：采样时缩容释放的 RingPoint 留在池里供后续扩容复用。 */
+const ringPointPool: RingPoint[] = [];
+
+/**
+ * 沿圆角矩形路径生成连续采样点，并用 brk 标记每条直边/圆角起点。
+ * 写入调用方数组并复用已有 RingPoint 对象，返回数组长度与点数一致。
+ */
+export function ringPointsInto(
+  pts: Array<RingPoint>,
   x0: number,
   y0: number,
   x1: number,
   y1: number,
   rc: number,
 ): Array<RingPoint> {
-  const pts: Array<RingPoint> = [];
+  let n = 0;
+  const push = (x: number, y: number, brk: boolean) => {
+    let p = pts[n];
+    if (!p) {
+      p = ringPointPool.pop() ?? { x, y, brk };
+      pts[n] = p;
+    }
+    p.x = x;
+    p.y = y;
+    p.brk = brk;
+    n++;
+  };
   const addLine = (
     ax: number,
     ay: number,
@@ -350,14 +404,10 @@ export function ringPoints(
   ) => {
     const len = Math.hypot(bx - ax, by - ay);
     if (len < 0.5) return;
-    const n = Math.max(1, Math.ceil(len / RING_STEP));
-    for (let i = 0; i <= n; i++) {
-      const t = i / n;
-      pts.push({
-        x: ax + (bx - ax) * t,
-        y: ay + (by - ay) * t,
-        brk: brk && i === 0,
-      });
+    const count = Math.max(1, Math.ceil(len / RING_STEP));
+    for (let i = 0; i <= count; i++) {
+      const t = i / count;
+      push(ax + (bx - ax) * t, ay + (by - ay) * t, brk && i === 0);
     }
   };
   const addArc = (
@@ -370,14 +420,10 @@ export function ringPoints(
     const span = Math.abs(a1 - a0);
     const len = span * rc;
     if (len < 0.5) return;
-    const n = Math.max(1, Math.ceil(len / ARC_STEP));
-    for (let i = 0; i < n; i++) {
-      const a = a0 + (a1 - a0) * (i / n);
-      pts.push({
-        x: cx + Math.cos(a) * rc,
-        y: cy + Math.sin(a) * rc,
-        brk: brk && i === 0,
-      });
+    const count = Math.max(1, Math.ceil(len / ARC_STEP));
+    for (let i = 0; i < count; i++) {
+      const a = a0 + (a1 - a0) * (i / count);
+      push(cx + Math.cos(a) * rc, cy + Math.sin(a) * rc, brk && i === 0);
     }
   };
 
@@ -389,7 +435,20 @@ export function ringPoints(
   addLine(x1 - rc, y1, x0 + rc, y1, true);
   addArc(x0 + rc, y1 - rc, Math.PI * 0.5, Math.PI, true);
   addLine(x0, y1 - rc, x0, y0 + rc, true);
+  for (let i = n; i < pts.length; i++) ringPointPool.push(pts[i]);
+  pts.length = n;
   return pts;
+}
+
+/** 沿圆角矩形路径生成连续采样点（新建数组）。 */
+export function ringPoints(
+  x0: number,
+  y0: number,
+  x1: number,
+  y1: number,
+  rc: number,
+): Array<RingPoint> {
+  return ringPointsInto([], x0, y0, x1, y1, rc);
 }
 
 export function panelRectsForTool(): DOMRect[] {
@@ -398,19 +457,29 @@ export function panelRectsForTool(): DOMRect[] {
     .filter((r) => r.width > 2 && r.height > 2);
 }
 
-export function insetRing(
+export function insetRingInto(
+  out: Array<RingPoint>,
   rect: DOMRect,
   corner: number,
   inset: number,
 ): Array<RingPoint> {
   const rad = Math.max(0.5, corner - inset);
-  return ringPoints(
+  return ringPointsInto(
+    out,
     rect.left + inset,
     rect.top + inset,
     rect.right - inset,
     rect.bottom - inset,
     rad,
   );
+}
+
+export function insetRing(
+  rect: DOMRect,
+  corner: number,
+  inset: number,
+): Array<RingPoint> {
+  return insetRingInto([], rect, corner, inset);
 }
 
 /** 按 ringPoints 的 brk 标记切出每段 [start, end]（含端点）。 */
@@ -427,34 +496,63 @@ export function segmentRanges(pts: Array<RingPoint>): Array<[number, number]> {
   return ranges;
 }
 
+function countRingSegments(pts: Array<RingPoint>): number {
+  let n = pts.length ? 1 : 0;
+  for (let i = 1; i < pts.length; i++) if (pts[i].brk) n++;
+  return n;
+}
+
 /// 把目标环的点映射到参考环：同段（直边/圆角）内按局部比例对齐，
-/// 避免点数不同导致暗部沿路径逐渐斜跑。
+/// 避免点数不同导致暗部沿路径逐渐斜跑。结果写入 out，避免每次建数组。
+export function mapRingToReferenceInto(
+  out: number[],
+  target: Array<RingPoint>,
+  reference: Array<RingPoint>,
+): number[] {
+  const tn = target.length;
+  const rn = reference.length;
+  if (out.length !== tn) out.length = tn;
+  const tSegs = countRingSegments(target);
+  const rSegs = countRingSegments(reference);
+  if (tSegs !== rSegs || !rSegs) {
+    for (let i = 0; i < tn; i++) {
+      out[i] = Math.round((i / Math.max(1, tn - 1)) * (rn - 1));
+    }
+    return out;
+  }
+  let ts = 0;
+  let rs = 0;
+  while (ts < tn) {
+    let te = tn - 1;
+    for (let j = ts + 1; j < tn; j++) {
+      if (target[j].brk) {
+        te = j - 1;
+        break;
+      }
+    }
+    let re = rn - 1;
+    for (let j = rs + 1; j < rn; j++) {
+      if (reference[j].brk) {
+        re = j - 1;
+        break;
+      }
+    }
+    const spanT = Math.max(1, te - ts);
+    const spanR = Math.max(0, re - rs);
+    for (let i = ts; i <= te && i < tn; i++) {
+      out[i] = rs + Math.round(((i - ts) / spanT) * spanR);
+    }
+    ts = te + 1;
+    rs = re + 1;
+  }
+  return out;
+}
+
 export function mapRingToReference(
   target: Array<RingPoint>,
   reference: Array<RingPoint>,
 ): number[] {
-  const tRanges = segmentRanges(target);
-  const rRanges = segmentRanges(reference);
-  const map = new Array<number>(target.length).fill(0);
-  if (tRanges.length !== rRanges.length || !rRanges.length) {
-    for (let i = 0; i < target.length; i++) {
-      map[i] = Math.round(
-        (i / Math.max(1, target.length - 1)) * (reference.length - 1),
-      );
-    }
-    return map;
-  }
-  for (let s = 0; s < tRanges.length; s++) {
-    const [ts, te] = tRanges[s];
-    const [rs, re] = rRanges[s];
-    const tn = Math.max(1, te - ts);
-    const rn = Math.max(0, re - rs);
-    for (let i = ts; i <= te && i < map.length; i++) {
-      const t = (i - ts) / tn;
-      map[i] = rs + Math.round(t * rn);
-    }
-  }
-  return map;
+  return mapRingToReferenceInto([], target, reference);
 }
 
 export function strokeChunkBand(
